@@ -1,0 +1,1 @@
+"""Currency Conversion Assistant source package."""
