@@ -475,7 +475,80 @@ def process_user_message(
                 "Member 1 must implement process_followup(message, state)."
             )
 
-        conversation_data = followup_function(message.strip(), state)
+        # Reject explicitly supplied non-positive amounts.
+        if conversation._detect_non_positive_amount(
+            message.strip()
+        ):
+            return modules[
+                "response_generator"
+            ].generate_error_response("INVALID_AMOUNT")
+
+        # Normalize recognized multi-word currency names.
+        import re
+
+        normalized_message = message.strip()
+
+        currency_aliases = modules[
+            "clarification"
+        ].CURRENCY_ALIASES
+
+        multiword_aliases = sorted(
+            [
+                (alias, code)
+                for alias, code in currency_aliases.items()
+                if " " in alias
+            ],
+            key=lambda item: len(item[0]),
+            reverse=True
+        )
+
+        for alias, code in multiword_aliases:
+            pattern = (
+                r"(?<!\w)"
+                + re.escape(alias)
+                + r"(?!\w)"
+            )
+
+            normalized_message = re.sub(
+                pattern,
+                code,
+                normalized_message,
+                flags=re.IGNORECASE
+            )
+
+        # Validate explicitly supplied conversion amounts.
+        amount_match = re.fullmatch(
+            r"(?:convert\s+)?"
+            r"(?P<amount>\S+)\s+"
+            r"[A-Za-z$€£₹¥]{1,15}\s+"
+            r"(?:to|in|into|->)\s*"
+            r"[A-Za-z$€£₹¥]{1,15}"
+            r"(?:\s+.*)?",
+            normalized_message,
+            flags=re.IGNORECASE
+        )
+
+        if amount_match and not re.fullmatch(
+            r"(?:convert\s+)?"
+            r"[A-Za-z$€£₹¥]{1,15}\s+"
+            r"(?:to|in|into|->)\s*"
+            r"[A-Za-z$€£₹¥]{1,15}",
+            normalized_message,
+            flags=re.IGNORECASE
+        ):
+            raw_amount = amount_match.group("amount")
+
+            if not modules["validators"].validate_amount(
+                raw_amount
+            ):
+                return modules[
+                    "response_generator"
+                ].generate_error_response("INVALID_AMOUNT")
+
+        conversation_data = followup_function(
+            normalized_message,
+            state
+        )
 
         if not isinstance(conversation_data, dict):
             raise TypeError(
@@ -486,92 +559,103 @@ def process_user_message(
         # existing state. New values take precedence.
         combined_data = {**state, **conversation_data}
 
-        # 6. Check whether required information is available.
-        missing_fields = _identify_missing_fields(
-            combined_data,
-            modules
+        # 6. Validate and clarify through Module 4.
+        generator = modules["response_generator"]
+        clarification = modules["clarification"]
+        state_module = modules["state_manager"]
+
+        validation = generator.validate_conversion_request(
+            combined_data
         )
 
-        if missing_fields:
-            question = _generate_clarification(
-                missing_fields,
-                modules
-            )
+        if validation["status"] == "clarification":
+            pending_field = None
+
+            for field in ("from_currency", "to_currency"):
+                value = combined_data.get(field)
+
+                if value:
+                    resolution = clarification.clarify_currency_name(
+                        value
+                    )
+
+                    if resolution["status"] == "clarification":
+                        pending_field = field
+                        break
+
+            if pending_field is None:
+                missing = clarification.identify_missing_fields(
+                    combined_data
+                )
+
+                if missing:
+                    pending_field = missing[0]
+
+            combined_data["pending_field"] = pending_field
 
             _update_state(
-                session_id,
-                combined_data,
-                modules
+                session_id, combined_data, modules
             )
 
-            return make_response(
-                "clarification",
-                question,
-                data={
-                    "missing_fields": missing_fields,
-                    "conversation_state": combined_data
-                }
-            )
+            return validation
 
-        # 7. Validate amount.
-        validation_error = _validate_amount(
-            combined_data.get("amount"),
-            modules
+        if validation["status"] == "error":
+            return validation
+
+        # 7. Retrieve normalized conversion parameters.
+        validated = validation["data"]
+
+        amount = validated["amount"]
+        from_currency = validated["from_currency"]
+        to_currency = validated["to_currency"]
+
+        # 8. Select the latest sample date if unspecified.
+        import csv
+        from pathlib import Path
+
+        dataset = (
+            Path(__file__).resolve().parent.parent
+            / "data"
+            / "exchange_rates.csv"
         )
 
-        if validation_error:
-            return make_response(
-                "error",
-                validation_error,
-                error="INVALID_AMOUNT"
-            )
+        rate_date = validated.get("rate_date")
 
-        # 8. Normalize currencies.
-        from_currency = str(
-            combined_data["from_currency"]
-        ).strip().upper()
+        if not rate_date:
+            with dataset.open(
+                encoding="utf-8", newline=""
+            ) as file:
+                rate_date = max(
+                    row["date"]
+                    for row in csv.DictReader(file)
+                )
 
-        to_currency = str(
-            combined_data["to_currency"]
-        ).strip().upper()
-
-        # 9. Get rate date.
-        rate_date = combined_data.get("rate_date") or date.today().isoformat()
-
-        # 10. Perform conversion using Member 2.
+        # 9. Perform currency conversion.
         result = _perform_conversion(
-            float(combined_data["amount"]),
+            amount,
             from_currency,
             to_currency,
             rate_date,
             modules
         )
 
-        # 11. Update conversation state.
-        combined_data.update(result)
-
+        # 10. Update supported conversation fields only.
         _update_state(
             session_id,
-            combined_data,
+            {
+                "amount": amount,
+                "from_currency": from_currency,
+                "to_currency": to_currency,
+                "rate_date": rate_date
+            },
             modules
         )
 
-        # 12. Generate the final response.
-        response_message = _generate_success_message(
-            result,
-            modules
-        )
+        state_module.clear_pending_field(session_id)
+        state_module.save_conversion(session_id, result)
 
-        logger.info(
-            "Conversion completed for session %s",
-            session_id
-        )
-
-        return make_response(
-            "success",
-            response_message,
-            data=result
-        )
+        # 11. Generate the final Module 4 response.
+        return generator.generate_conversion_response(result)
 
     except ValueError as exc:
         logger.warning("Invalid conversion input: %s", exc)
