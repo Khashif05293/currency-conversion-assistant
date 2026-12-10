@@ -1,14 +1,40 @@
+
 """
 Conversation Manager
---------------------
-Handles multi-turn conversation context, follow-ups, corrections,
-missing-information tracking, and conversation history.
+====================
 
-Can accept pre-extracted entities from an upstream NLU/controller or
-extract conversion parameters directly from natural-language follow-ups
-and requests, while delegating currency validation and conversion logic
-to Member 4 and Member 2 respectively.
+Manages multi-turn currency conversion conversations through
+context retention, entity extraction, intent classification,
+follow-up handling, corrections, and clarification tracking.
+
+Responsibilities:
+    - Extract conversion parameters from natural-language requests.
+    - Accept pre-extracted entities from upstream components.
+    - Normalize currency names, symbols, and conversion amounts.
+    - Identify new requests, follow-ups, and corrections.
+    - Preserve previously established conversation context.
+    - Identify missing conversion parameters.
+    - Generate clarification prompts.
+    - Handle conversation reset requests.
+    - Coordinate conversation and conversion history.
+    - Return structured responses to downstream components.
+
+Design principles:
+    - Rule-based natural-language understanding.
+    - Regular expression-based entity extraction.
+    - Context-aware multi-turn conversation processing.
+    - Separation of conversation management and business logic.
+    - Session-specific state management.
+    - Consistent structured response interfaces.
+
+Session storage is delegated to the state manager. Currency
+validation and exchange rate calculations are handled by the
+dedicated validation and currency conversion components.
+
+The module supports both direct natural-language processing
+and integration with upstream entity extraction components.
 """
+
 
 import re
 from typing import Any

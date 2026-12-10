@@ -1,10 +1,31 @@
-"""
-Currency Conversion Assistant - Group 25
-Module 4: Conversational Clarification
 
-Responsible for identifying missing conversion parameters,
-resolving ambiguous currency names and generating
-standardized clarification responses.
+"""
+Conversational Clarification
+============================
+
+Identifies missing conversion parameters, resolves currency
+references, and generates standardized clarification responses
+for the currency conversion assistant.
+
+Responsibilities:
+    - Identify missing mandatory conversion parameters.
+    - Resolve common currency names into ISO currency codes.
+    - Detect ambiguous currency names and symbols.
+    - Filter currency options against the supported dataset.
+    - Generate targeted clarification questions.
+    - Return structured success, clarification, and error responses.
+
+Design principles:
+    - Deterministic currency name resolution.
+    - Explicit clarification instead of unsupported assumptions.
+    - Dataset-driven currency availability.
+    - One clarification question at a time.
+    - Consistent response interfaces across application components.
+
+The clarification component delegates currency normalization
+and supported currency retrieval to the validation module.
+It does not perform exchange rate calculations or directly
+modify conversation state.
 """
 
 from .validators import (
@@ -13,7 +34,14 @@ from .validators import (
 )
 
 
-# Mandatory conversion parameters
+# ---------------------------------------------------------
+# Required conversion parameters
+# ---------------------------------------------------------
+
+# The order determines which missing parameter is requested first.
+# The exchange rate date is optional at this stage and is handled
+# separately by the application controller.
+
 REQUIRED_FIELDS = (
     "amount",
     "from_currency",
@@ -21,7 +49,17 @@ REQUIRED_FIELDS = (
 )
 
 
-# Currency names and their corresponding ISO codes
+# ---------------------------------------------------------
+# Currency name resolution
+# ---------------------------------------------------------
+
+# Map recognizable currency names to their corresponding
+# ISO 4217 currency codes.
+#
+# Recognizing a currency name does not guarantee that the
+# currency is available in the exchange rate dataset.
+# Dataset availability is validated separately.
+
 CURRENCY_ALIASES = {
     "uae dirham": "AED",
     "uae dirhams": "AED",
@@ -53,7 +91,17 @@ CURRENCY_ALIASES = {
 }
 
 
-# Currency references that may have multiple meanings
+# ---------------------------------------------------------
+# Ambiguous currency references
+# ---------------------------------------------------------
+
+# Some currency names and symbols are shared by multiple
+# currencies. These references require explicit clarification
+# rather than automatically selecting a currency.
+#
+# Only options available in the supported exchange rate
+# dataset are presented to the user.
+
 AMBIGUOUS_CURRENCIES = {
     "dollar": ["USD", "AUD", "CAD", "SGD", "NZD", "HKD"],
     "dollars": ["USD", "AUD", "CAD", "SGD", "NZD", "HKD"],
@@ -67,7 +115,13 @@ AMBIGUOUS_CURRENCIES = {
 }
 
 
-# Clarification questions for missing parameters
+# ---------------------------------------------------------
+# Clarification question templates
+# ---------------------------------------------------------
+
+# Centralized question templates provide consistent wording
+# when requesting missing conversion information.
+
 CLARIFICATION_QUESTIONS = {
     "amount": (
         "What amount would you like to convert?"
@@ -81,40 +135,132 @@ CLARIFICATION_QUESTIONS = {
 }
 
 
+# ---------------------------------------------------------
+# Missing information detection
+# ---------------------------------------------------------
+
 def identify_missing_fields(data):
     """
-    Identify missing mandatory conversion parameters.
+    Identify mandatory conversion parameters that are missing.
+
+    A required field is considered missing when its value is
+    None, an empty string, or a whitespace-only string.
 
     Args:
-        data (dict): Current conversation state.
+        data (dict):
+            Current conversation state or extracted conversion
+            parameters.
 
     Returns:
-        list: Missing field names.
+        list:
+            Names of missing required fields in their defined
+            clarification priority order.
+
+            Returns an empty list when all required fields
+            contain values.
+
+    Example:
+        Given the conversion parameters:
+
+            {
+                "amount": 100,
+                "from_currency": "USD",
+                "to_currency": None
+            }
+
+        The function returns:
+
+            ["to_currency"]
+
+    Note:
+        This function checks whether information is present.
+        It does not validate the correctness of supplied amounts
+        or currency codes. Value validation is performed by the
+        dedicated validation component.
     """
 
     missing_fields = []
 
+    # Evaluate each mandatory field in clarification priority order.
     for field in REQUIRED_FIELDS:
 
         value = data.get(field)
 
+        # Missing keys and explicitly unset values require clarification.
         if value is None:
             missing_fields.append(field)
 
+        # Empty or whitespace-only strings are also treated as missing.
         elif isinstance(value, str) and not value.strip():
             missing_fields.append(field)
 
     return missing_fields
 
 
+# ---------------------------------------------------------
+# Currency name clarification
+# ---------------------------------------------------------
+
 def clarify_currency_name(currency_name):
     """
-    Resolve currency codes and common currency names.
+    Resolve a currency name, symbol, or code into a supported
+    ISO currency code, or request clarification when necessary.
+
+    Currency references are normalized before checking known
+    aliases, ambiguous references, and supported currency codes.
+
+    Args:
+        currency_name (str):
+            Currency reference supplied by the user, such as
+            "USD", "US dollars", "rupees", or "$".
 
     Returns:
-        dict: Standardized four-key response.
+        dict:
+            Standardized response containing four fields:
+
+                status:
+                    "success", "clarification", or "error".
+
+                message:
+                    Human-readable response or clarification question.
+
+                data:
+                    Resolved currency information when successful;
+                    otherwise, None.
+
+                error:
+                    Machine-readable error identifier when applicable;
+                    otherwise, None.
+
+    Response behavior:
+        - Invalid input types produce an INVALID_CURRENCY error.
+        - Empty currency references request clarification.
+        - Ambiguous references request explicit currency selection
+          when supported options are available.
+        - Recognized and supported currencies return their ISO codes.
+        - Unavailable currencies produce an UNSUPPORTED_CURRENCY error.
+
+    Example:
+        Input:
+            "US dollars"
+
+        Output:
+            {
+                "status": "success",
+                "message": "Currency identified successfully",
+                "data": {
+                    "currency_code": "USD"
+                },
+                "error": None
+            }
+
+    Note:
+        Ambiguous currency references require confirmation even
+        when only one supported option remains after filtering.
+        This avoids silently assuming the user's intended currency.
     """
 
+    # Reject non-textual currency references.
     if not isinstance(currency_name, str):
         return {
             "status": "error",
@@ -123,11 +269,13 @@ def clarify_currency_name(currency_name):
             "error": "INVALID_CURRENCY"
         }
 
+    # Normalize whitespace and letter case for consistent matching.
     currency_name = currency_name.strip().lower()
 
+    # Retrieve the currencies available in the local dataset.
     supported = get_supported_currencies()
 
-    # Handle missing currency input
+    # Request clarification when no currency has been supplied.
     if not currency_name:
         return {
             "status": "clarification",
@@ -136,9 +284,12 @@ def clarify_currency_name(currency_name):
             "error": None
         }
 
-    # Check for ambiguous currency references
+    # Detect ambiguous currency names and symbols before
+    # attempting direct currency code resolution.
     if currency_name in AMBIGUOUS_CURRENCIES:
 
+        # Restrict clarification options to currencies available
+        # in the supported exchange rate dataset.
         options = [
             code
             for code in AMBIGUOUS_CURRENCIES[currency_name]
@@ -148,6 +299,7 @@ def clarify_currency_name(currency_name):
         if options:
             options_text = ", ".join(options)
 
+            # Ask the user to explicitly select a supported currency.
             return {
                 "status": "clarification",
                 "message": (
@@ -158,16 +310,19 @@ def clarify_currency_name(currency_name):
                 "error": None
             }
 
-    # Resolve common currency names
+    # Resolve recognized currency names through the alias mapping.
     if currency_name in CURRENCY_ALIASES:
         currency_code = CURRENCY_ALIASES[currency_name]
 
     else:
+        # Delegate direct currency code normalization to
+        # the validation component.
         currency_code = normalize_currency_code(
             currency_name
         )
 
-    # Check whether resolved currency is supported
+    # Confirm that the resolved currency is supported by
+    # the exchange rate dataset.
     if currency_code in supported:
 
         return {
@@ -179,7 +334,8 @@ def clarify_currency_name(currency_name):
             "error": None
         }
 
-    # Handle unsupported currencies
+    # Return a structured error when the requested currency
+    # cannot be resolved to a supported currency code.
     return {
         "status": "error",
         "message": (
@@ -190,15 +346,54 @@ def clarify_currency_name(currency_name):
     }
 
 
+# ---------------------------------------------------------
+# Clarification response generation
+# ---------------------------------------------------------
+
 def generate_clarification(missing_fields):
     """
-    Generate a clarification question for the first
+    Generate a targeted clarification question for the first
     missing conversion parameter.
 
+    Asking one question at a time supports a focused multi-turn
+    conversation and allows the user to provide missing
+    information incrementally.
+
+    Args:
+        missing_fields (list):
+            Ordered list of missing conversion parameter names.
+
     Returns:
-        dict: Standardized four-key response.
+        dict:
+            Standardized four-field response containing status,
+            message, data, and error.
+
+            Returns a success response when no fields are missing.
+            Otherwise, returns a clarification response containing
+            the appropriate question.
+
+    Example:
+        Input:
+            ["to_currency"]
+
+        Output:
+            {
+                "status": "clarification",
+                "message": (
+                    "Which currency would you like to convert to?"
+                ),
+                "data": None,
+                "error": None
+            }
+
+    Note:
+        Conversation state updates and pending-field tracking
+        are handled by the application controller and state
+        management components.
     """
 
+    # No clarification is necessary when all required
+    # conversion information is available.
     if not missing_fields:
 
         return {
@@ -208,14 +403,18 @@ def generate_clarification(missing_fields):
             "error": None
         }
 
-    # Ask one question at a time
+    # Request the first missing parameter according to
+    # the supplied clarification priority.
     field = missing_fields[0]
 
+    # Retrieve the appropriate question template.
+    # Use a generic question for an unrecognized field.
     question = CLARIFICATION_QUESTIONS.get(
         field,
         "Please provide the missing information."
     )
 
+    # Return the standardized clarification response.
     return {
         "status": "clarification",
         "message": question,
