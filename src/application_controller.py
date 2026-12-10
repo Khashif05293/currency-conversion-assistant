@@ -1,21 +1,43 @@
 
 """
 Application Controller
+======================
+
+Central orchestration layer for the Currency Conversion Assistant.
+
+This module coordinates natural-language processing, conversation
+state management, clarification, validation, currency conversion,
+and response generation.
 
 Responsibilities:
-1. Coordinate the conversation manager.
-2. Coordinate clarification and validation.
-3. Invoke the currency conversion engine.
-4. Maintain session-based conversation context.
-5. Return a consistent response structure to the Streamlit UI.
+    - Initialize and coordinate backend components.
+    - Process natural-language conversion requests.
+    - Maintain session-specific conversation context.
+    - Handle missing and ambiguous conversion parameters.
+    - Coordinate input validation and currency conversion.
+    - Handle greetings and conversation reset requests.
+    - Maintain conversation and conversion history.
+    - Generate standardized application responses.
+    - Handle application-level errors.
 
+Design principles:
+    - Separation of presentation and business logic.
+    - Modular architecture with well-defined interfaces.
+    - Session-based conversation state isolation.
+    - Deterministic conversion using dated sample exchange rates.
+    - Consistent response structures across application components.
+    - Graceful error handling and application logging.
 """
 
 from __future__ import annotations
 
+import csv
 import importlib
 import logging
-from datetime import date
+import math
+import re
+
+from pathlib import Path
 from typing import Any, Optional
 
 
@@ -25,11 +47,34 @@ from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
-if not logger.handlers:
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s - %(levelname)s - %(name)s - %(message)s"
-    )
+
+# ---------------------------------------------------------
+# Application configuration
+# ---------------------------------------------------------
+
+DATASET_PATH = (
+    Path(__file__).resolve().parent.parent
+    / "data"
+    / "exchange_rates.csv"
+)
+
+GREETING_MESSAGES = frozenset({
+    "hi",
+    "hello",
+    "hey",
+    "good morning",
+    "good afternoon",
+    "good evening"
+})
+
+RESET_MESSAGES = frozenset({
+    "reset",
+    "reset conversation",
+    "clear conversation",
+    "new conversation",
+    "start over",
+    "restart"
+})
 
 
 # ---------------------------------------------------------
@@ -43,13 +88,23 @@ def make_response(
     error: Optional[str] = None
 ) -> dict:
     """
-    Create a consistent response for the Streamlit interface.
+    Create a standardized application response.
 
-    Status values:
-        success       - Conversion completed.
-        clarification - More information is required.
-        error         - Invalid input or processing failure.
+    Args:
+        status: Processing status of the request.
+        message: User-facing response message.
+        data: Optional structured response data.
+        error: Optional application error code.
+
+    Returns:
+        Dictionary containing status, message, data, and error.
+
+    Supported status values:
+        success: Request completed successfully.
+        clarification: Additional information is required.
+        error: Invalid input or processing failure.
     """
+
     return {
         "status": status,
         "message": message,
@@ -59,43 +114,71 @@ def make_response(
 
 
 # ---------------------------------------------------------
-# Module loading
+# Backend module initialization
 # ---------------------------------------------------------
 
 def _load_module(module_name: str):
     """
-    Load a project module without making the controller
-    dependent on modules that are still under development.
+    Dynamically import a backend application module.
+
+    Args:
+        module_name: Name of the module within the src package.
+
+    Returns:
+        Imported module, or None if the module cannot be loaded.
     """
+
     try:
-        return importlib.import_module(f"src.{module_name}")
+        return importlib.import_module(
+            f"src.{module_name}"
+        )
+
     except ImportError as exc:
-        logger.warning(
+        logger.error(
             "Could not load module '%s': %s",
             module_name,
             exc
         )
+
         return None
 
 
 def initialize_application() -> dict:
     """
-    Initialize the application and load the backend modules.
+    Initialize the application and load backend components.
 
     Returns:
-        Dictionary containing application status and modules.
+        Dictionary containing application status, loaded modules,
+        and the names of available modules.
+
+    Dynamic module loading keeps initialization separate from
+    the request-processing pipeline.
     """
+
     modules = {
-        "conversation_manager": _load_module("conversation_manager"),
-        "state_manager": _load_module("state_manager"),
-        "currency_engine": _load_module("currency_engine"),
-        "clarification": _load_module("clarification"),
-        "validators": _load_module("validators"),
-        "response_generator": _load_module("response_generator")
+        "conversation_manager": _load_module(
+            "conversation_manager"
+        ),
+        "state_manager": _load_module(
+            "state_manager"
+        ),
+        "currency_engine": _load_module(
+            "currency_engine"
+        ),
+        "clarification": _load_module(
+            "clarification"
+        ),
+        "validators": _load_module(
+            "validators"
+        ),
+        "response_generator": _load_module(
+            "response_generator"
+        )
     }
 
     available = [
-        name for name, module in modules.items()
+        name
+        for name, module in modules.items()
         if module is not None
     ]
 
@@ -115,11 +198,21 @@ def initialize_application() -> dict:
 # Backend function resolution
 # ---------------------------------------------------------
 
-def _get_function(module: Any, function_names: tuple):
+def _get_function(
+    module: Any,
+    function_names: tuple
+):
     """
-    Find the first available function from a list of
-    supported function names.
+    Retrieve the first callable function matching the supplied names.
+
+    Args:
+        module: Backend module to inspect.
+        function_names: Candidate function names.
+
+    Returns:
+        Matching callable, or None if no function is available.
     """
+
     if module is None:
         return None
 
@@ -132,12 +225,36 @@ def _get_function(module: Any, function_names: tuple):
     return None
 
 
-def _get_state(session_id: str, modules: dict) -> dict:
+# ---------------------------------------------------------
+# Conversation state retrieval
+# ---------------------------------------------------------
+
+def _get_state(
+    session_id: str,
+    modules: dict
+) -> dict:
     """
-    Retrieve the conversation state using Member 1's module.
+    Retrieve the state associated with a conversation session.
+
+    Args:
+        session_id: Unique conversation identifier.
+        modules: Initialized backend modules.
+
+    Returns:
+        Dictionary containing the current conversation state.
+
+    Raises:
+        RuntimeError: If the state interface is unavailable.
+        TypeError: If the returned state is not a dictionary.
     """
-    conversation = modules.get("conversation_manager")
-    state_module = modules.get("state_manager")
+
+    conversation = modules.get(
+        "conversation_manager"
+    )
+
+    state_module = modules.get(
+        "state_manager"
+    )
 
     function = _get_function(
         conversation,
@@ -152,8 +269,7 @@ def _get_state(session_id: str, modules: dict) -> dict:
 
     if function is None:
         raise RuntimeError(
-            "Conversation state function is unavailable. "
-            "Member 1 must implement get_state(session_id)."
+            "Conversation state interface is unavailable."
         )
 
     state = function(session_id)
@@ -167,7 +283,7 @@ def _get_state(session_id: str, modules: dict) -> dict:
 
 
 # ---------------------------------------------------------
-# State updates
+# Conversation state updates
 # ---------------------------------------------------------
 
 def _update_state(
@@ -176,10 +292,24 @@ def _update_state(
     modules: dict
 ) -> None:
     """
-    Update conversation state through Member 1's module.
+    Update the state associated with a conversation session.
+
+    Args:
+        session_id: Unique conversation identifier.
+        updates: State fields and their updated values.
+        modules: Initialized backend modules.
+
+    Raises:
+        RuntimeError: If the state update interface is unavailable.
     """
-    conversation = modules.get("conversation_manager")
-    state_module = modules.get("state_manager")
+
+    conversation = modules.get(
+        "conversation_manager"
+    )
+
+    state_module = modules.get(
+        "state_manager"
+    )
 
     function = _get_function(
         conversation,
@@ -194,25 +324,37 @@ def _update_state(
 
     if function is None:
         raise RuntimeError(
-            "Conversation update function is unavailable. "
-            "Member 1 must implement update_state(session_id, updates)."
+            "Conversation state update interface is unavailable."
         )
 
-    function(session_id, updates)
+    function(
+        session_id,
+        updates
+    )
 
 
 # ---------------------------------------------------------
-# Input validation
+# Amount validation
 # ---------------------------------------------------------
 
-def _validate_amount(amount: Any, modules: dict) -> Optional[str]:
+def _validate_amount(
+    amount: Any,
+    modules: dict
+) -> Optional[str]:
     """
-    Validate the amount using Member 4's validation module.
+    Validate a conversion amount.
+
+    Args:
+        amount: Amount supplied by the user.
+        modules: Initialized backend modules.
 
     Returns:
-        None if valid, otherwise an error message.
+        None if the amount is valid, otherwise an error message.
     """
-    validators = modules.get("validators")
+
+    validators = modules.get(
+        "validators"
+    )
 
     function = _get_function(
         validators,
@@ -223,33 +365,58 @@ def _validate_amount(amount: Any, modules: dict) -> Optional[str]:
         result = function(amount)
 
         if isinstance(result, bool):
-            return None if result else "Please enter a valid positive amount."
+            return (
+                None
+                if result
+                else "Please enter a valid positive amount."
+            )
 
         if isinstance(result, str):
-            return None if result.lower() in ("valid", "true", "success") else result
+            return (
+                None
+                if result.lower() in (
+                    "valid",
+                    "true",
+                    "success"
+                )
+                else result
+            )
 
         if isinstance(result, tuple):
             valid, *details = result
+
             return None if valid else (
-                str(details[0]) if details else "Invalid amount."
+                str(details[0])
+                if details
+                else "Invalid amount."
             )
 
         if isinstance(result, dict):
-            if result.get("valid", result.get("is_valid", False)):
+            if result.get(
+                "valid",
+                result.get("is_valid", False)
+            ):
                 return None
-            return result.get("message", "Invalid amount.")
+
+            return result.get(
+                "message",
+                "Invalid amount."
+            )
 
         if result is None:
-            return "The amount validator returned no result."
+            return "Amount validation could not be completed."
 
-    # Basic safety check if the validation module is not yet ready.
+    # Reject non-numeric, non-finite, and non-positive values.
     try:
         numeric_amount = float(amount)
 
-        if numeric_amount <= 0:
-            return "Please enter an amount greater than zero."
+        if (
+            not math.isfinite(numeric_amount)
+            or numeric_amount <= 0
+        ):
+            return "Please enter a finite amount greater than zero."
 
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return "Please enter a valid numeric amount."
 
     return None
@@ -259,11 +426,24 @@ def _validate_amount(amount: Any, modules: dict) -> Optional[str]:
 # Clarification handling
 # ---------------------------------------------------------
 
-def _identify_missing_fields(data: dict, modules: dict) -> list:
+def _identify_missing_fields(
+    data: dict,
+    modules: dict
+) -> list:
     """
-    Identify missing information using Member 4's module.
+    Identify required conversion parameters that are missing.
+
+    Args:
+        data: Extracted and previously stored conversion parameters.
+        modules: Initialized backend modules.
+
+    Returns:
+        List of missing conversion field names.
     """
-    clarification = modules.get("clarification")
+
+    clarification = modules.get(
+        "clarification"
+    )
 
     function = _get_function(
         clarification,
@@ -280,9 +460,11 @@ def _identify_missing_fields(data: dict, modules: dict) -> list:
             return list(result)
 
         if isinstance(result, dict):
-            return result.get("missing_fields", [])
+            return result.get(
+                "missing_fields",
+                []
+            )
 
-    # Required-field fallback for incomplete integrations.
     required_fields = (
         "amount",
         "from_currency",
@@ -290,7 +472,8 @@ def _identify_missing_fields(data: dict, modules: dict) -> list:
     )
 
     return [
-        field for field in required_fields
+        field
+        for field in required_fields
         if data.get(field) is None
         or data.get(field) == ""
     ]
@@ -301,9 +484,19 @@ def _generate_clarification(
     modules: dict
 ) -> str:
     """
-    Generate a clarification question through Member 4.
+    Generate clarification questions for missing parameters.
+
+    Args:
+        missing_fields: Required fields that have not been supplied.
+        modules: Initialized backend modules.
+
+    Returns:
+        User-facing clarification message.
     """
-    clarification = modules.get("clarification")
+
+    clarification = modules.get(
+        "clarification"
+    )
 
     function = _get_function(
         clarification,
@@ -317,19 +510,125 @@ def _generate_clarification(
             return result
 
     questions = {
-        "amount": "What amount would you like to convert?",
-        "from_currency": "Which currency are you converting from?",
-        "to_currency": "Which currency would you like to convert to?"
+        "amount": (
+            "What amount would you like to convert?"
+        ),
+        "from_currency": (
+            "Which currency are you converting from?"
+        ),
+        "to_currency": (
+            "Which currency would you like to convert to?"
+        )
     }
 
     return " ".join(
-        questions.get(field, f"Please provide {field}.")
+        questions.get(
+            field,
+            f"Please provide {field}."
+        )
         for field in missing_fields
     )
 
 
 # ---------------------------------------------------------
-# Currency conversion
+# Exchange rate date selection
+# ---------------------------------------------------------
+
+def _get_latest_rate_date() -> str:
+    """
+    Retrieve the latest available date from the sample rate dataset.
+
+    The application uses the latest available sample date rather
+    than the current system date to ensure reproducible results.
+
+    Returns:
+        Latest available rate date in YYYY-MM-DD format.
+
+    Raises:
+        OSError: If the dataset cannot be accessed.
+        ValueError: If the dataset contains no rate dates.
+    """
+
+    with DATASET_PATH.open(
+        encoding="utf-8",
+        newline=""
+    ) as file:
+
+        reader = csv.DictReader(file)
+
+        available_dates = [
+            row["date"]
+            for row in reader
+            if row.get("date")
+        ]
+
+    if not available_dates:
+        raise ValueError(
+            "No exchange rate dates are available."
+        )
+
+    return max(available_dates)
+
+
+# ---------------------------------------------------------
+# Currency alias normalization
+# ---------------------------------------------------------
+
+def _normalize_currency_aliases(
+    message: str,
+    modules: dict
+) -> str:
+    """
+    Normalize recognized multi-word currency aliases.
+
+    Longer aliases are processed first to prevent partial
+    replacement of currency names.
+
+    Args:
+        message: Original user message.
+        modules: Initialized backend modules.
+
+    Returns:
+        Message containing normalized currency aliases.
+    """
+
+    normalized_message = message.strip()
+
+    clarification = modules[
+        "clarification"
+    ]
+
+    currency_aliases = clarification.CURRENCY_ALIASES
+
+    multiword_aliases = sorted(
+        [
+            (alias, code)
+            for alias, code in currency_aliases.items()
+            if " " in alias
+        ],
+        key=lambda item: len(item[0]),
+        reverse=True
+    )
+
+    for alias, code in multiword_aliases:
+        pattern = (
+            r"(?<!\w)"
+            + re.escape(alias)
+            + r"(?!\w)"
+        )
+
+        normalized_message = re.sub(
+            pattern,
+            code,
+            normalized_message,
+            flags=re.IGNORECASE
+        )
+
+    return normalized_message
+
+
+# ---------------------------------------------------------
+# Currency conversion engine integration
 # ---------------------------------------------------------
 
 def _perform_conversion(
@@ -340,15 +639,29 @@ def _perform_conversion(
     modules: dict
 ) -> dict:
     """
-    Invoke Member 2's currency conversion engine.
+    Execute a currency conversion through the conversion engine.
 
-    Expected interface:
-        convert_currency(amount, from_currency, to_currency, date)
+    Financial calculations are delegated to the currency engine
+    to avoid duplicating business logic in the controller.
 
-    Expected output:
-        Dictionary containing the conversion details.
+    Args:
+        amount: Original conversion amount.
+        from_currency: Source currency code.
+        to_currency: Target currency code.
+        rate_date: Applicable exchange rate date.
+        modules: Initialized backend modules.
+
+    Returns:
+        Dictionary containing the conversion result.
+
+    Raises:
+        RuntimeError: If the conversion interface is unavailable.
+        TypeError: If the engine returns an invalid response type.
     """
-    engine = modules.get("currency_engine")
+
+    engine = modules.get(
+        "currency_engine"
+    )
 
     function = _get_function(
         engine,
@@ -357,8 +670,7 @@ def _perform_conversion(
 
     if function is None:
         raise RuntimeError(
-            "Currency conversion engine is unavailable. "
-            "Member 2 must implement convert_currency()."
+            "Currency conversion engine is unavailable."
         )
 
     result = function(
@@ -377,7 +689,7 @@ def _perform_conversion(
 
 
 # ---------------------------------------------------------
-# Response generation
+# Response formatting
 # ---------------------------------------------------------
 
 def _generate_success_message(
@@ -385,13 +697,26 @@ def _generate_success_message(
     modules: dict
 ) -> str:
     """
-    Format a successful conversion response.
+    Format a successful currency conversion response.
+
+    Args:
+        result: Structured currency conversion result.
+        modules: Initialized backend modules.
+
+    Returns:
+        Formatted conversion message.
     """
-    generator = modules.get("response_generator")
+
+    generator = modules.get(
+        "response_generator"
+    )
 
     function = _get_function(
         generator,
-        ("generate_response", "generate_success_response")
+        (
+            "generate_response",
+            "generate_success_response"
+        )
     )
 
     if function is not None:
@@ -400,8 +725,11 @@ def _generate_success_message(
 
             if isinstance(message, str):
                 return message
+
         except Exception:
-            logger.exception("Response generator failed.")
+            logger.exception(
+                "Response formatting failed."
+            )
 
     amount = result.get("amount", "")
     source = result.get("from_currency", "")
@@ -418,27 +746,141 @@ def _generate_success_message(
 
 
 # ---------------------------------------------------------
-# Main application controller
+# Conversation command handling
 # ---------------------------------------------------------
 
-def process_user_message(
+def _normalize_command(message: str) -> str:
+    """
+    Normalize a message for conversational command matching.
+
+    Args:
+        message: Original user message.
+
+    Returns:
+        Lowercase message with normalized whitespace and
+        trailing sentence punctuation removed.
+    """
+
+    return " ".join(
+        message.strip()
+        .rstrip(".!?")
+        .lower()
+        .split()
+    )
+
+
+def _is_reset_command(
+    message: str,
+    modules: dict
+) -> bool:
+    """
+    Determine whether the user requested a conversation reset.
+
+    Args:
+        message: Original user message.
+        modules: Initialized backend modules.
+
+    Returns:
+        True if the message represents a reset request.
+    """
+
+    if _normalize_command(message) in RESET_MESSAGES:
+        return True
+
+    conversation = modules.get(
+        "conversation_manager"
+    )
+
+    function = _get_function(
+        conversation,
+        ("_is_reset_request",)
+    )
+
+    if function is not None:
+        return bool(function(message))
+
+    return False
+
+
+# ---------------------------------------------------------
+# Conversation history
+# ---------------------------------------------------------
+
+def _record_message(
+    session_id: str,
+    role: str,
+    message: str,
+    modules: dict
+) -> None:
+    """
+    Record a conversation turn in the session history.
+
+    Args:
+        session_id: Unique conversation identifier.
+        role: Message author, either user or assistant.
+        message: Conversation message content.
+        modules: Initialized backend modules.
+    """
+
+    state_module = modules.get(
+        "state_manager"
+    )
+
+    function = _get_function(
+        state_module,
+        ("add_message",)
+    )
+
+    if function is None:
+        logger.warning(
+            "Conversation history interface is unavailable."
+        )
+        return
+
+    function(
+        session_id,
+        role,
+        message
+    )
+
+
+# ---------------------------------------------------------
+# Currency conversion processing pipeline
+# ---------------------------------------------------------
+
+def _process_conversion_message(
     message: str,
     session_id: str,
     application: Optional[dict] = None
 ) -> dict:
     """
-    Process one user message and coordinate all backend modules.
+    Process a currency conversion request.
+
+    Processing stages:
+        1. Validate the message and session identifier.
+        2. Retrieve existing conversation state.
+        3. Normalize recognized currency aliases.
+        4. Validate explicitly supplied amounts.
+        5. Extract conversion parameters.
+        6. Merge extracted information with conversation context.
+        7. Validate and clarify conversion parameters.
+        8. Select the applicable exchange rate date.
+        9. Execute the currency conversion.
+        10. Update conversation state and conversion history.
+        11. Generate the final application response.
 
     Args:
-        message: User's message.
-        session_id: Unique identifier for the conversation.
+        message: Natural-language conversion request.
+        session_id: Unique conversation identifier.
         application: Optional initialized application object.
 
     Returns:
-        Standardized response dictionary.
+        Standardized application response dictionary.
     """
+
     try:
-        # 1. Validate basic message input.
+
+        # Validate the incoming message.
         if not isinstance(message, str) or not message.strip():
             return make_response(
                 "error",
@@ -446,24 +888,44 @@ def process_user_message(
                 error="EMPTY_MESSAGE"
             )
 
-        if not isinstance(session_id, str) or not session_id.strip():
+        # Validate the conversation session identifier.
+        if (
+            not isinstance(session_id, str)
+            or not session_id.strip()
+        ):
             return make_response(
                 "error",
                 "Invalid conversation session.",
                 error="INVALID_SESSION"
             )
 
-        # 2. Load application modules.
+        # Initialize backend components when required.
         if application is None:
             application = initialize_application()
 
         modules = application["modules"]
 
-        # 3. Retrieve existing conversation state.
-        state = _get_state(session_id, modules)
+        conversation = modules.get(
+            "conversation_manager"
+        )
 
-        # 4. Process follow-up messages through Member 1.
-        conversation = modules.get("conversation_manager")
+        generator = modules[
+            "response_generator"
+        ]
+
+        clarification = modules[
+            "clarification"
+        ]
+
+        state_module = modules[
+            "state_manager"
+        ]
+
+        # Retrieve the existing session context.
+        state = _get_state(
+            session_id,
+            modules
+        )
 
         followup_function = _get_function(
             conversation,
@@ -472,51 +934,30 @@ def process_user_message(
 
         if followup_function is None:
             raise RuntimeError(
-                "Member 1 must implement process_followup(message, state)."
+                "Conversation processing interface is unavailable."
             )
 
         # Reject explicitly supplied non-positive amounts.
-        if conversation._detect_non_positive_amount(
-            message.strip()
-        ):
-            return modules[
-                "response_generator"
-            ].generate_error_response("INVALID_AMOUNT")
-
-        # Normalize recognized multi-word currency names.
-        import re
-
-        normalized_message = message.strip()
-
-        currency_aliases = modules[
-            "clarification"
-        ].CURRENCY_ALIASES
-
-        multiword_aliases = sorted(
-            [
-                (alias, code)
-                for alias, code in currency_aliases.items()
-                if " " in alias
-            ],
-            key=lambda item: len(item[0]),
-            reverse=True
+        detect_non_positive = _get_function(
+            conversation,
+            ("_detect_non_positive_amount",)
         )
 
-        for alias, code in multiword_aliases:
-            pattern = (
-                r"(?<!\w)"
-                + re.escape(alias)
-                + r"(?!\w)"
+        if (
+            detect_non_positive is not None
+            and detect_non_positive(message.strip())
+        ):
+            return generator.generate_error_response(
+                "INVALID_AMOUNT"
             )
 
-            normalized_message = re.sub(
-                pattern,
-                code,
-                normalized_message,
-                flags=re.IGNORECASE
-            )
+        # Normalize recognized multi-word currency names.
+        normalized_message = _normalize_currency_aliases(
+            message,
+            modules
+        )
 
-        # Validate explicitly supplied conversion amounts.
+        # Identify explicitly supplied conversion amounts.
         amount_match = re.fullmatch(
             r"(?:convert\s+)?"
             r"(?P<amount>\S+)\s+"
@@ -528,23 +969,33 @@ def process_user_message(
             flags=re.IGNORECASE
         )
 
-        if amount_match and not re.fullmatch(
+        # Currency-only requests should trigger clarification
+        # rather than invalid amount errors.
+        currency_only_match = re.fullmatch(
             r"(?:convert\s+)?"
             r"[A-Za-z$€£₹¥]{1,15}\s+"
             r"(?:to|in|into|->)\s*"
             r"[A-Za-z$€£₹¥]{1,15}",
             normalized_message,
             flags=re.IGNORECASE
-        ):
-            raw_amount = amount_match.group("amount")
+        )
 
-            if not modules["validators"].validate_amount(
-                raw_amount
-            ):
-                return modules[
-                    "response_generator"
-                ].generate_error_response("INVALID_AMOUNT")
+        if amount_match and not currency_only_match:
+            raw_amount = amount_match.group(
+                "amount"
+            )
 
+            amount_error = _validate_amount(
+                raw_amount,
+                modules
+            )
+
+            if amount_error is not None:
+                return generator.generate_error_response(
+                    "INVALID_AMOUNT"
+                )
+
+        # Extract new information from the current message.
         conversation_data = followup_function(
             normalized_message,
             state
@@ -555,37 +1006,57 @@ def process_user_message(
                 "process_followup() must return a dictionary."
             )
 
-        # 5. Merge extracted conversation information with
-        # existing state. New values take precedence.
-        combined_data = {**state, **conversation_data}
+        # An empty extraction must not trigger a conversion
+        # using previously stored parameters.
+        if not conversation_data:
+            return make_response(
+                "error",
+                "I can help with currency conversions. "
+                "Try 'Convert 100 USD to INR'.",
+                error="UNKNOWN_REQUEST"
+            )
 
-        # 6. Validate and clarify through Module 4.
-        generator = modules["response_generator"]
-        clarification = modules["clarification"]
-        state_module = modules["state_manager"]
+        # Newly extracted values take precedence over
+        # previously stored conversion parameters.
+        combined_data = {
+            **state,
+            **conversation_data
+        }
 
+        # Validate and resolve conversion parameters.
         validation = generator.validate_conversion_request(
             combined_data
         )
 
+        # Handle missing or ambiguous conversion information.
         if validation["status"] == "clarification":
+
             pending_field = None
 
-            for field in ("from_currency", "to_currency"):
+            # Resolve ambiguous currencies before requesting
+            # other missing conversion parameters.
+            for field in (
+                "from_currency",
+                "to_currency"
+            ):
                 value = combined_data.get(field)
 
                 if value:
-                    resolution = clarification.clarify_currency_name(
-                        value
+                    resolution = (
+                        clarification.clarify_currency_name(
+                            value
+                        )
                     )
 
                     if resolution["status"] == "clarification":
                         pending_field = field
                         break
 
+            # Identify the next required missing parameter.
             if pending_field is None:
-                missing = clarification.identify_missing_fields(
-                    combined_data
+                missing = _identify_missing_fields(
+                    combined_data,
+                    modules
                 )
 
                 if missing:
@@ -593,53 +1064,69 @@ def process_user_message(
 
             combined_data["pending_field"] = pending_field
 
+            # Preserve partial information for the next turn.
             _update_state(
-                session_id, combined_data, modules
+                session_id,
+                combined_data,
+                modules
             )
 
             return validation
 
+        # Invalid requests must not proceed to conversion.
         if validation["status"] == "error":
             return validation
 
-        # 7. Retrieve normalized conversion parameters.
+        # Retrieve validated conversion parameters.
         validated = validation["data"]
 
         amount = validated["amount"]
-        from_currency = validated["from_currency"]
-        to_currency = validated["to_currency"]
 
-        # 8. Select the latest sample date if unspecified.
-        import csv
-        from pathlib import Path
+        from_currency = validated[
+            "from_currency"
+        ]
 
-        dataset = (
-            Path(__file__).resolve().parent.parent
-            / "data"
-            / "exchange_rates.csv"
+        to_currency = validated[
+            "to_currency"
+        ]
+
+        rate_date = validated.get(
+            "rate_date"
         )
 
-        rate_date = validated.get("rate_date")
-
+        # Select the latest available sample date when the
+        # user has not supplied a specific exchange rate date.
         if not rate_date:
-            with dataset.open(
-                encoding="utf-8", newline=""
-            ) as file:
-                rate_date = max(
-                    row["date"]
-                    for row in csv.DictReader(file)
-                )
+            rate_date = _get_latest_rate_date()
 
-        # 9. Perform currency conversion.
-        result = _perform_conversion(
-            amount,
-            from_currency,
-            to_currency,
-            rate_date,
-            modules
-        )
+        # Delegate conversion calculations to the engine.
+        try:
+            result = _perform_conversion(
+                amount,
+                from_currency,
+                to_currency,
+                rate_date,
+                modules
+            )
 
-        # 10. Update supported conversation fields only.
+        except modules[
+            "currency_engine"
+        ].CurrencyConversionError as exc:
+
+            logger.warning(
+                "Currency conversion failed: %s",
+                exc
+            )
+
+            # Expected conversion failures should return
+            # meaningful messages instead of generic errors.
+            return make_response(
+                "error",
+                str(exc),
+                error="CONVERSION_ERROR"
+            )
+
+        # Update session context only after successful conversion.
         _update_state(
             session_id,
             {
@@ -651,14 +1138,28 @@ def process_user_message(
             modules
         )
 
-        state_module.clear_pending_field(session_id)
-        state_module.save_conversion(session_id, result)
+        # Clear completed clarification state.
+        state_module.clear_pending_field(
+            session_id
+        )
 
-        # 11. Generate the final Module 4 response.
-        return generator.generate_conversion_response(result)
+        # Store the successful conversion in session history.
+        state_module.save_conversion(
+            session_id,
+            result
+        )
+
+        # Generate the final standardized conversion response.
+        return generator.generate_conversion_response(
+            result
+        )
 
     except ValueError as exc:
-        logger.warning("Invalid conversion input: %s", exc)
+
+        logger.warning(
+            "Invalid conversion input: %s",
+            exc
+        )
 
         return make_response(
             "error",
@@ -667,6 +1168,9 @@ def process_user_message(
         )
 
     except Exception:
+
+        # Log unexpected failures without exposing internal
+        # stack traces through the user interface.
         logger.exception(
             "Unexpected error while processing user message."
         )
@@ -680,6 +1184,121 @@ def process_user_message(
 
 
 # ---------------------------------------------------------
+# Public application controller
+# ---------------------------------------------------------
+
+def process_user_message(
+    message: str,
+    session_id: str,
+    application: Optional[dict] = None
+) -> dict:
+    """
+    Process a user message received from the application interface.
+
+    Recognizes conversational commands and greetings before
+    routing conversion requests to the processing pipeline.
+
+    Args:
+        message: Natural-language message entered by the user.
+        session_id: Unique conversation identifier.
+        application: Optional initialized application object.
+
+    Returns:
+        Standardized application response dictionary.
+
+    Notes:
+        Greetings preserve existing conversion context.
+        Reset requests clear backend conversation state.
+        Other conversation turns are recorded in session history.
+    """
+
+    # Delegate invalid inputs to the standard validation
+    # pipeline to maintain consistent error responses.
+    if (
+        not isinstance(message, str)
+        or not message.strip()
+        or not isinstance(session_id, str)
+        or not session_id.strip()
+    ):
+        return _process_conversion_message(
+            message,
+            session_id,
+            application
+        )
+
+    try:
+
+        if application is None:
+            application = initialize_application()
+
+        modules = application["modules"]
+
+        normalized_command = _normalize_command(
+            message
+        )
+
+        # Process reset requests before recording conversation
+        # history or extracting conversion parameters.
+        if _is_reset_command(
+            message,
+            modules
+        ):
+            return reset_application_session(
+                session_id,
+                application
+            )
+
+        # Record the incoming conversation turn.
+        _record_message(
+            session_id,
+            "user",
+            message,
+            modules
+        )
+
+        # Greetings must not trigger currency conversions
+        # or modify previously stored conversion parameters.
+        if normalized_command in GREETING_MESSAGES:
+
+            response = make_response(
+                "success",
+                "Hello! How can I help you "
+                "with currency conversion?"
+            )
+
+        else:
+
+            response = _process_conversion_message(
+                message,
+                session_id,
+                application
+            )
+
+        # Record the assistant response in session history.
+        _record_message(
+            session_id,
+            "assistant",
+            response["message"],
+            modules
+        )
+
+        return response
+
+    except Exception:
+
+        logger.exception(
+            "Unable to process conversation turn."
+        )
+
+        return make_response(
+            "error",
+            "Unable to process your message. "
+            "Please try again.",
+            error="PROCESSING_ERROR"
+        )
+
+
+# ---------------------------------------------------------
 # Conversation reset
 # ---------------------------------------------------------
 
@@ -688,16 +1307,47 @@ def reset_application_session(
     application: Optional[dict] = None
 ) -> dict:
     """
-    Reset a conversation using Member 1's state management.
+    Reset the conversation associated with a session.
+
+    Clears stored conversion parameters, pending clarification
+    information, and conversation history through the state
+    management interface.
+
+    Supports both application-level reset controls and
+    recognized text-based reset commands.
+
+    Args:
+        session_id: Unique conversation identifier.
+        application: Optional initialized application object.
+
+    Returns:
+        Standardized success or error response.
     """
+
+    if (
+        not isinstance(session_id, str)
+        or not session_id.strip()
+    ):
+        return make_response(
+            "error",
+            "Invalid conversation session.",
+            error="INVALID_SESSION"
+        )
+
     try:
+
         if application is None:
             application = initialize_application()
 
         modules = application["modules"]
 
-        conversation = modules.get("conversation_manager")
-        state_module = modules.get("state_manager")
+        conversation = modules.get(
+            "conversation_manager"
+        )
+
+        state_module = modules.get(
+            "state_manager"
+        )
 
         function = _get_function(
             conversation,
@@ -712,23 +1362,27 @@ def reset_application_session(
 
         if function is None:
             raise RuntimeError(
-                "Member 1 must implement reset_state(session_id)."
+                "Conversation reset interface is unavailable."
             )
 
+        # Clear all state associated with the active session.
         function(session_id)
 
         logger.info(
-            "Conversation reset for session %s",
-            session_id
+            "Conversation session reset successfully."
         )
 
         return make_response(
             "success",
-            "Your conversation has been reset."
+            "Your conversation has been reset. "
+            "You can start a new currency conversion."
         )
 
     except Exception:
-        logger.exception("Failed to reset conversation.")
+
+        logger.exception(
+            "Failed to reset conversation."
+        )
 
         return make_response(
             "error",
