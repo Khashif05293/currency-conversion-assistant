@@ -26,8 +26,12 @@ Unlike a traditional currency calculator, the assistant retains relevant
 conversation context, handles follow-up requests, supports corrections,
 clarifies ambiguous currency names, and requests missing information.
 
-The application uses dated sample exchange rates to provide deterministic,
-reproducible conversion results without relying on external financial APIs.
+The application uses dated sample exchange rates to provide deterministic
+and reproducible conversion results without relying on external financial
+APIs.
+
+The system provides a browser-based conversational interface implemented
+using Streamlit and a modular Python backend.
 
 ---
 
@@ -45,11 +49,27 @@ tasks through multi-turn natural-language conversations.
 
 ### Target Users
 
-- International travellers
-- Students studying abroad
-- Individuals comparing foreign currency amounts
-- Small business users performing indicative currency calculations
-- Users who prefer conversational interfaces over traditional forms
+- International travellers.
+- Students studying abroad.
+- Individuals comparing foreign currency amounts.
+- Small business users performing indicative currency calculations.
+- Users who prefer conversational interfaces over traditional forms.
+
+### Project Scope
+
+The Phase I implementation focuses on:
+
+- Text-based conversational currency conversion.
+- Dated sample exchange rates.
+- Rule-based natural-language understanding.
+- Multi-turn context management.
+- Missing information and ambiguity resolution.
+- Input validation and structured error handling.
+- Reproducible functional testing.
+
+Live exchange rate retrieval, actual financial transactions, persistent
+user accounts, and unrestricted general-purpose conversations are outside
+the current implementation scope.
 
 ---
 
@@ -65,6 +85,22 @@ tasks through multi-turn natural-language conversations.
 - Provide a user-friendly conversational interface.
 - Ensure reproducible installation, execution, and testing.
 - Handle invalid and unsupported requests appropriately.
+
+### Measurable Objectives
+
+| Objective | Target |
+|---|---|
+| Standard conversion accuracy | Match expected results calculated from the sample dataset |
+| Automated functional test pass rate | 100% of the implemented regression suite |
+| Conversational scenario coverage | At least five distinct use cases |
+| Negative and edge-case coverage | At least two negative or edge-case scenarios |
+| Context retention | Preserve relevant conversion parameters across tested follow-up requests |
+| Session isolation | Prevent conversion context from being shared between independent sessions |
+| Missing information handling | Request required information before completing a conversion |
+| Reproducibility | Install, execute, and test using the documented environment |
+
+These objectives evaluate the defined Phase I functionality rather than
+unrestricted natural-language understanding.
 
 ---
 
@@ -82,8 +118,14 @@ tasks through multi-turn natural-language conversations.
 | Input validation | Rejects invalid amounts and unsupported currencies |
 | Historical conversion | Uses available dated sample exchange rates |
 | Session isolation | Maintains independent conversation state |
-| Conversation reset | Starts a new conversation through the UI |
-| Structured responses | Displays conversion results and error messages |
+| Conversation reset | Supports text-based reset commands and the New Conversation button |
+| Greeting handling | Responds to supported greetings without replacing conversion context |
+| Unsupported requests | Returns an appropriate fallback response |
+| Conversation history | Maintains user and assistant messages during an active session |
+| Structured responses | Returns consistent success, clarification, and error responses |
+| Conversion result cards | Displays converted amount, exchange rate, and rate date |
+| Example queries | Provides predefined requests through the sidebar |
+| Latest conversion | Displays the latest successful conversion in the sidebar |
 | Streamlit interface | Provides an interactive browser-based chat interface |
 
 ---
@@ -91,86 +133,202 @@ tasks through multi-turn natural-language conversations.
 ## 5. System Architecture
 
 The application follows a modular architecture that separates presentation,
-conversation management, business logic, data access, validation, and
-response generation.
+application orchestration, conversation management, business logic,
+data access, validation, and response generation.
 
-### High-Level Architecture
+### 5.1 High-Level System Architecture
 
-```text
-                     USER
-                       |
-                       v
-              STREAMLIT CHAT UI
-                    app.py
-                       |
-                       v
-            APPLICATION CONTROLLER
-          application_controller.py
-                       |
-          +------------+------------+
-          |                         |
-          v                         v
-   CONVERSATION MANAGER       STATE MANAGER
-          |                         |
-          +------------+------------+
-                       |
-                       v
-          CLARIFICATION & VALIDATION
-                       |
-                       v
-              CURRENCY ENGINE
-                       |
-                       v
-              RATE REPOSITORY
-                       |
-                       v
-          SAMPLE EXCHANGE RATE DATA
-                       |
-                       v
-              RESPONSE GENERATOR
-                       |
-                       v
-              STREAMLIT CHAT UI
-                       |
-                       v
-                     USER
-```
+![High-Level System Architecture](docs/architecture.png)
 
-The diagram represents the logical processing flow. The application
-controller coordinates interactions between the individual modules.
+*Figure 1: High-level architecture of the Currency Conversion Assistant.*
 
-### Processing Workflow
+The high-level architecture consists of the following logical layers:
+
+| Layer | Responsibility |
+|---|---|
+| Presentation layer | Accepts user messages and displays conversational responses |
+| Application layer | Coordinates request processing and backend interactions |
+| Conversational services | Extracts parameters, maintains context, validates requests, and generates responses |
+| Conversion services | Retrieves exchange rates and performs currency calculations |
+| Data and state layer | Provides dated sample rates and temporary conversation state |
+
+The architecture separates the user interface from backend processing,
+allowing individual components to be tested independently.
+
+### 5.2 Detailed Component Architecture
+
+![Detailed Component Architecture](docs/component_architecture.png)
+
+*Figure 2: Component-level architecture and logical interactions.*
+
+The component architecture identifies the Python modules responsible for
+conversation processing, state management, validation, clarification,
+currency conversion, rate retrieval, and response generation.
+
+The application controller coordinates the processing pipeline and
+returns a structured response to the Streamlit interface.
+
+### 5.3 Processing Workflow
 
 1. The user submits a natural-language message through Streamlit.
 2. The application controller receives the message and session identifier.
-3. Conversation-processing components extract relevant conversion parameters.
-4. Session state provides previously supplied information where applicable.
-5. Clarification and validation components check the conversion request.
-6. Missing or ambiguous information is requested from the user.
-7. The currency engine retrieves the applicable dated exchange rate.
-8. The conversion amount is calculated using Decimal arithmetic.
-9. The response generator prepares a structured response.
-10. Streamlit displays the result or clarification message.
+3. Supported greetings and reset commands are handled where applicable.
+4. Conversation-processing components extract conversion parameters.
+5. Session state supplies previously entered information where applicable.
+6. Clarification and validation components check the conversion request.
+7. Missing or ambiguous information produces a clarification response.
+8. Invalid or unsupported requests produce an error response.
+9. For valid requests, the currency engine obtains the applicable exchange rate.
+10. The conversion amount is calculated using Decimal arithmetic.
+11. The successful conversion is stored in the session state.
+12. The response generator prepares a structured response.
+13. Streamlit displays the result, clarification, or error message.
+
+Clarification and error responses may terminate the current processing
+turn before the currency conversion engine is invoked.
+
+### 5.4 Component Responsibilities
+
+| Component | Source File | Responsibility |
+|---|---|---|
+| Presentation interface | `app.py` | Chat interface, frontend session state, result cards, sidebar, and reset controls |
+| Application controller | `src/application_controller.py` | Request orchestration, backend integration, intent handling, and error handling |
+| Conversation manager | `src/conversation_manager.py` | Rule-based parameter extraction, follow-up processing, and corrections |
+| State manager | `src/state_manager.py` | Session-specific context, conversation history, and conversion history |
+| Clarification service | `src/clarification.py` | Missing field identification and ambiguous currency resolution |
+| Validation service | `src/validators.py` | Amount normalization, currency normalization, and input validation |
+| Currency engine | `src/currency_engine.py` | Decimal-based currency conversion and rounding |
+| Rate repository | `src/rate_repository.py` | Loading dated sample rates and calculating cross-currency exchange rates |
+| Response generator | `src/response_generator.py` | Structured success, clarification, and error responses |
+| Exchange rate dataset | `data/exchange_rates.csv` | Local dated sample exchange rate records |
+
+### 5.5 Module Interfaces
+
+The following interfaces represent important integration boundaries.
+
+| Component | Interface | Purpose |
+|---|---|---|
+| Application controller | `initialize_application()` | Initializes application dependencies |
+| Application controller | `process_user_message(user_message, session_id)` | Processes a conversational request |
+| Application controller | `reset_application_session(session_id)` | Resets backend conversation state |
+| Conversation manager | `process_followup()` | Processes follow-up information using conversation context |
+| State manager | `get_state(session_id)` | Retrieves session-specific state |
+| State manager | `update_state(session_id, updates)` | Updates relevant conversation parameters |
+| State manager | `reset_state(session_id)` | Clears stored session context |
+| State manager | `save_conversion(session_id, result)` | Stores a successful conversion |
+| State manager | `add_message(session_id, role, message)` | Records a conversation message |
+| Clarification service | `identify_missing_fields(data)` | Identifies required information that is missing |
+| Clarification service | `clarify_currency_name()` | Resolves or clarifies a currency name |
+| Validation service | `normalize_amount(amount)` | Normalizes and validates a conversion amount |
+| Validation service | `get_supported_currencies()` | Retrieves supported currencies from the dataset |
+| Currency engine | `convert_currency(amount, from_currency, to_currency, date)` | Calculates the converted amount |
+| Rate repository | `load_rates(date)` | Loads sample rates for a specified date |
+| Rate repository | `get_rate()` | Retrieves the applicable conversion rate |
+| Response generator | `validate_conversion_request(data)` | Validates the conversion request |
+| Response generator | `generate_conversion_response(result)` | Generates a successful conversion response |
+| Response generator | `validate_response_contract(response)` | Checks the structured response format |
+
+Some interfaces are shown without complete parameter lists for readability.
+The source code and function docstrings define the authoritative signatures.
+
+### 5.6 Conversation State Design
+
+Each conversation is associated with a unique session identifier.
+
+The backend maintains the following session-specific information:
+
+| State Field | Purpose |
+|---|---|
+| `amount` | Most recently supplied conversion amount |
+| `from_currency` | Source currency |
+| `to_currency` | Target currency |
+| `rate_date` | Selected sample exchange rate date |
+| `last_result` | Most recent successful conversion result |
+| `pending_field` | Information awaiting clarification |
+| `conversation_history` | Recorded user and assistant messages |
+| `conversion_history` | Successful conversion records |
+
+State management follows these principles:
+
+- Each session maintains independent conversation context.
+- Follow-up requests reuse relevant previously supplied information.
+- Corrections update the affected parameters.
+- Unrelated parameters are preserved during partial updates.
+- Missing information is requested before conversion.
+- Defensive copies protect internal state from unintended external changes.
+- Reset operations clear the relevant conversation state.
+- Conversation state is stored in memory rather than persistent storage.
+
+The Streamlit interface maintains frontend session information using
+`st.session_state`.
+
+The application controller and state manager maintain backend conversation
+context. Frontend reset handling synchronizes the visible chat with the
+backend reset operation.
+
+### 5.7 Structured Response Contract
+
+Application responses use a consistent JSON-compatible dictionary format.
+
+| Field | Description |
+|---|---|
+| `status` | Indicates success, clarification, or error |
+| `message` | Human-readable assistant response |
+| `data` | Structured result data when applicable |
+| `error` | Error identifier when applicable |
+
+Example successful conversion response:
+
+```json
+{
+    "status": "success",
+    "message": "100 USD = 8575.00 INR",
+    "data": {
+        "amount": 100.0,
+        "from_currency": "USD",
+        "to_currency": "INR",
+        "exchange_rate": 85.75,
+        "converted_amount": 8575.0,
+        "rate_date": "2026-12-02"
+    },
+    "error": null
+}
+```
+
+The example illustrates the response structure. Actual message formatting
+is determined by the response generator.
+
+Clarification responses request additional information without returning
+a completed conversion.
+
+Error responses provide an appropriate error identifier and user-facing
+message.
+
+The response contract allows the user interface to handle different
+response types consistently.
 
 ---
 
 ## 6. Technical Modules and Team Responsibilities
 
-| Member | Technical Module | Primary Files |
+The project is divided into four technical responsibility areas.
+
+| Member | Technical Responsibility | Primary Files |
 |---|---|---|
 | Member 1 | Conversation and State Management | `conversation_manager.py`, `state_manager.py` |
 | Member 2 | Currency Conversion Engine and Rate Repository | `currency_engine.py`, `rate_repository.py`, `exchange_rates.csv` |
 | Member 3 | Streamlit UI and Application Integration | `app.py`, `application_controller.py` |
 | Member 4 | Clarification, Validation, Response Generation and Testing | `clarification.py`, `validators.py`, `response_generator.py` |
 
-All four technical modules have been implemented and integrated.
+All four technical responsibility areas have been implemented and integrated.
 
 Detailed individual ownership, registration numbers, commit references,
-and video timestamps are documented in the assignment contribution matrix.
+technical challenges, and video timestamps will be recorded in the final
+assignment contribution matrix.
 
-### Module 1 — Conversation and State Management
+### 6.1 Conversation and State Management
 
-Responsible for:
+Responsibilities include:
 
 - Rule-based natural-language processing.
 - Conversion parameter extraction.
@@ -178,10 +336,11 @@ Responsible for:
 - Follow-up request handling.
 - User correction handling.
 - Session-specific state management.
+- Conversation and conversion history.
 
-### Module 2 — Currency Conversion Engine
+### 6.2 Currency Conversion Engine and Rate Repository
 
-Responsible for:
+Responsibilities include:
 
 - Loading dated sample exchange rates.
 - Retrieving direct and cross-currency exchange rates.
@@ -190,22 +349,23 @@ Responsible for:
 - Rounding conversion results.
 - Handling unavailable exchange rates.
 
-### Module 3 — Streamlit UI and Application Integration
+### 6.3 Streamlit UI and Application Integration
 
-Responsible for:
+Responsibilities include:
 
 - Interactive conversational user interface.
 - Session initialization and management.
 - Displaying conversation history.
 - Displaying structured conversion results.
-- Conversation reset functionality.
+- Frontend and backend reset synchronization.
 - Coordinating backend modules.
 - Handling application-level errors.
 - Integrating application dependencies and execution workflow.
+- Application controller regression testing.
 
-### Module 4 — Clarification, Validation and Response Generation
+### 6.4 Clarification, Validation and Response Generation
 
-Responsible for:
+Responsibilities include:
 
 - Currency name clarification.
 - Missing information identification.
@@ -214,23 +374,43 @@ Responsible for:
 - Negative and edge-case testing.
 - Integration and regression testing.
 
+The responsibility areas identify primary ownership. Individual
+contributions and cross-component improvements must be supported by
+repository history and the final contribution matrix.
+
 ---
 
-## 7. Technology Stack
+## 7. Technology Stack and Design Decisions
 
-| Technology | Purpose | Justification |
+### 7.1 Technology Selection
+
+| Technology | Version or Type | Purpose |
 |---|---|---|
-| Python 3.14 | Application development | Readable and modular implementation |
-| Streamlit 1.54.0 | Conversational UI | Rapid development of interactive Python applications |
-| Rule-based NLP | Entity extraction | Deterministic and explainable processing |
-| Python dictionaries | Session state | Lightweight context management |
-| Decimal | Currency calculations | Reduces binary floating-point calculation errors |
-| CSV | Exchange rate dataset | Simple and reproducible sample data storage |
-| Pytest | Automated testing | Supports unit, integration and regression testing |
-| uv | Dependency management | Reproducible environment and dependency resolution |
-| Git and GitHub | Version control | Collaboration and individual contribution tracking |
+| Python | 3.14 | Application development |
+| Streamlit | 1.54.0 | Browser-based conversational interface |
+| Rule-based NLP | Regular expressions and deterministic rules | Intent and parameter extraction |
+| Python dictionaries | Standard library data structures | Session-specific conversation state |
+| Decimal | Python standard library | Currency calculations |
+| CSV | Local structured dataset | Dated sample exchange rates |
+| Pytest | 9.2.0 in the tested environment | Automated testing |
+| uv | Python package and environment manager | Dependency management |
+| Git and GitHub | Version control | Collaboration and contribution tracking |
 
-### Design Approach
+### 7.2 Technology Decision Table
+
+| Design Area | Selected Approach | Alternative Considered | Justification | Trade-off |
+|---|---|---|---|---|
+| User interface | Streamlit | Flask or custom web frontend | Rapid development using Python with minimal frontend complexity | Less control over custom frontend behaviour |
+| Language understanding | Rule-based NLP | Hosted LLM or trained NLP model | Deterministic, explainable, and reproducible processing | Limited coverage of unrestricted language |
+| Conversation memory | In-memory dictionaries | Database or Redis | Simple session-specific state management | State is lost when the backend process restarts |
+| Exchange rate source | Local dated CSV | Live exchange rate API | Reproducible results without external service dependency | Limited currencies and historical dates |
+| Currency arithmetic | Decimal | Binary floating-point arithmetic | Consistent decimal calculation and rounding | Additional numerical processing overhead |
+| Response format | JSON-compatible dictionaries | Unstructured text responses | Consistent integration and response validation | Requires explicit response schema maintenance |
+| Testing | Pytest | Manual-only testing | Repeatable unit, integration, and regression tests | Test coverage depends on implemented scenarios |
+| Dependency management | uv and lock file | Unlocked pip installation | Reproducible dependency resolution and environment setup | Requires familiarity with uv |
+| Application structure | Modular Python application | Distributed microservices | Appropriate complexity for the Phase I scope | Components are not independently deployed |
+
+### 7.3 Design Approach
 
 Phase I uses a deterministic, rule-based conversational architecture
 rather than a hosted large language model.
@@ -240,12 +420,33 @@ This approach provides:
 - Explainable conversational behaviour.
 - Predictable conversion results.
 - Low computational requirements.
-- No external API dependency.
+- No external financial API dependency.
 - Reproducible functional testing.
 - Clear separation of technical responsibilities.
 
 The primary trade-off is limited understanding of unrestricted
 natural-language expressions compared with an LLM-based system.
+
+### 7.4 Deployment Design
+
+The application is designed to run as a Streamlit application within
+a Python environment.
+
+The frontend and backend modules execute within the application process.
+
+The current architecture does not require:
+
+- A separate backend web server.
+- An external database.
+- An external exchange rate API.
+- Financial API credentials.
+- GPU-based model inference.
+
+This deployment approach reduces setup complexity for academic
+development, testing, and demonstration.
+
+The final submission will include execution evidence from the required
+BITS Prayogshala environment.
 
 ---
 
@@ -268,11 +469,10 @@ currency-conversion-assistant/
 |
 |-- docs/
 |   |-- architecture.png
+|   |-- component_architecture.png
 |   |-- test_results.md
 |   |-- regression_test_output.txt
 |   |-- final_regression_test_output.txt
-|
-|-- screenshots/
 |
 |-- src/
 |   |-- __init__.py
@@ -289,11 +489,15 @@ currency-conversion-assistant/
 |       |-- __init__.py
 |
 |-- tests/
+    |-- test_application_controller.py
     |-- test_conversation.py
     |-- test_currency_engine.py
     |-- test_integration.py
     |-- test_validation.py
 ```
+
+Application screenshots and final submission evidence will be organized
+as part of the final documentation process.
 
 ---
 
@@ -301,10 +505,10 @@ currency-conversion-assistant/
 
 ### Prerequisites
 
-- Git
-- Python 3.14 or a uv-managed Python installation
-- uv package manager
-- Web browser
+- Git.
+- Python 3.14 or a uv-managed Python installation.
+- uv package manager.
+- Web browser.
 
 No external exchange rate API or API key is required.
 
@@ -355,6 +559,16 @@ dependencies such as Pytest.
 
 ```bash
 uv run python --version
+uv run streamlit --version
+uv run pytest --version
+```
+
+The locally verified environment uses:
+
+```text
+Python: 3.14.10
+Streamlit: 1.54.0
+Pytest: 9.2.0
 ```
 
 ### Step 6 — Launch the Application
@@ -421,8 +635,10 @@ date is not supplied and no previously selected date applies.
 ### Important Disclaimer
 
 The exchange rates are sample values used for academic development
-and testing. They are not live or verified financial market rates
-and must not be used for actual financial transactions.
+and testing.
+
+They are not live or verified financial market rates and must not
+be used for actual financial transactions.
 
 ---
 
@@ -452,6 +668,22 @@ Converted Amount = 100 x 85.75
 Converted Amount = 8575.00 INR
 ```
 
+Cross-currency example:
+
+```text
+Amount: 50 EUR
+Target Currency: GBP
+
+EUR Sample Rate: 0.87
+GBP Sample Rate: 0.76
+Rate Date: 2026-12-02
+
+Exchange Rate = 0.76 / 0.87
+
+Converted Amount = 50 x (0.76 / 0.87)
+Converted Amount = 43.68 GBP
+```
+
 Decimal arithmetic and ROUND_HALF_UP rounding are used to provide
 consistent results rounded to two decimal places.
 
@@ -463,10 +695,13 @@ The following scenarios define expected Phase I behaviour.
 
 Start a new conversation before each independent scenario.
 
+The example responses describe expected behaviour and are not
+intended to reproduce every character of the generated response.
+
 ### Use Case 1 — Standard Currency Conversion
 
 ```text
-User: Convert 100 USD to INR.
+User: Convert 100 USD to INR
 
 Expected:
 100 USD = 8575.00 INR
@@ -474,77 +709,90 @@ Rate Date: 2026-12-02
 ```
 
 Success criteria:
+
 The assistant extracts all required parameters and returns the
 correct converted amount and applicable sample rate date.
 
 ### Use Case 2 — Multi-Turn Context Retention
 
 ```text
-User: Convert 100 USD to INR.
-Assistant: 100 USD = 8575.00 INR.
+User: Convert 100 USD to INR
+
+Expected:
+100 USD = 8575.00 INR
 
 User: What about 250?
-Expected: 250 USD = 21437.50 INR.
+
+Expected:
+250 USD = 21437.50 INR
 ```
 
 Success criteria:
+
 The assistant retains the source and target currencies and updates
 the conversion amount without requesting repeated information.
 
 ### Use Case 3 — User Correction
 
 ```text
-User: Convert 100 USD to INR.
-Assistant: 100 USD = 8575.00 INR.
+User: Convert 100 USD to INR
 
-User: Actually, make it 500.
-Expected: 500 USD = 42875.00 INR.
+Expected:
+100 USD = 8575.00 INR
+
+User: Actually make it 500
+
+Expected:
+500 USD = 42875.00 INR
 ```
 
 Success criteria:
+
 The assistant replaces the previous amount while preserving the
 remaining conversion parameters.
 
 ### Use Case 4 — Missing Information
 
 ```text
-User: Convert 100 USD.
+User: Convert 100 USD
 
 Expected:
 Assistant requests the target currency.
 
-User: INR.
+User: INR
 
 Expected:
-100 USD = 8575.00 INR.
+100 USD = 8575.00 INR
 ```
 
 Success criteria:
+
 The assistant identifies the missing parameter and completes the
 conversion after receiving clarification.
 
 ### Use Case 5 — Ambiguous Currency Clarification
 
 ```text
-User: Convert 100 dollars to rupees.
+User: Convert 100 dollars to INR
 
 Expected:
 Assistant requests clarification of the ambiguous dollar currency.
 
-User: USD.
+User: USD
 
 Expected:
-100 USD = 8575.00 INR.
+100 USD = 8575.00 INR
 ```
 
 Success criteria:
-The assistant does not silently assume an ambiguous currency and
-completes the conversion after clarification.
+
+The assistant does not silently assume an ambiguous source currency
+and completes the conversion after receiving an explicit currency code.
 
 ### Additional Use Case — Historical Conversion
 
 ```text
-User: Convert 100 USD to INR on 2026-12-01.
+User: Convert 100 USD to INR on 2026-12-01
 
 Expected:
 100 USD = 8550.00 INR
@@ -552,7 +800,47 @@ Rate Date: 2026-12-01
 ```
 
 Success criteria:
+
 The assistant retrieves and applies the requested dated sample rate.
+
+### Additional Use Case — Cross-Currency Conversion
+
+```text
+User: Convert 50 EUR to GBP
+
+Expected:
+50 EUR = 43.68 GBP
+Rate Date: 2026-12-02
+```
+
+Success criteria:
+
+The assistant calculates the applicable cross-currency exchange rate
+using the USD-based sample dataset.
+
+### Additional Use Case — Conversation Reset
+
+```text
+User: Convert 100 USD to INR
+
+Expected:
+100 USD = 8575.00 INR
+
+User: Reset
+
+Expected:
+Conversation reset confirmation.
+
+User: Convert 100 USD
+
+Expected:
+Assistant requests the target currency.
+```
+
+Success criteria:
+
+The assistant clears the previous conversation context and does not
+reuse the target currency from the reset conversation.
 
 ---
 
@@ -574,6 +862,12 @@ uv run pytest -q
 ```
 
 ### Run Individual Test Modules
+
+Application controller:
+
+```bash
+uv run pytest tests/test_application_controller.py -v
+```
 
 Conversation and state management:
 
@@ -599,30 +893,47 @@ Clarification and validation:
 uv run pytest tests/test_validation.py -v
 ```
 
-### Baseline Regression Test Results
+### Regression Test Results
 
-| Test Module | Passed Tests |
-|---|---:|
-| Conversation and State Management | 14 |
-| Currency Conversion Engine | 12 |
-| Application Integration | 17 |
-| Clarification and Validation | 45 |
-| Total | 88 |
+| Test Module | Passed Tests | Failed Tests |
+|---|---:|---:|
+| Application Controller | 13 | 0 |
+| Conversation and State Management | 14 | 0 |
+| Currency Conversion Engine | 12 | 0 |
+| Application Integration | 17 | 0 |
+| Clarification and Validation | 45 | 0 |
+| **Total** | **101** | **0** |
 
-Baseline results:
+Latest verified local regression results:
 
 ```text
-Total Tests: 88
-Passed: 88
+Total Tests: 101
+Passed: 101
 Failed: 0
 Pass Rate: 100%
+Execution Time: 0.09 seconds
 ```
 
-The baseline suite was successfully executed in the project
-environment using Python 3.14 and Pytest 9.2.0.
+Test environment:
 
-The test count and results must be updated if additional regression
-tests are introduced before the final submission.
+```text
+Operating System: macOS
+Python: 3.14.10
+Pytest: 9.2.0
+```
+
+The original baseline contained 88 tests.
+
+An additional 13 application controller regression tests were
+introduced to verify greeting handling, conversion processing,
+follow-up requests, corrections, unsupported requests, unavailable
+dates, conversation history, reset behaviour, clarification,
+session isolation, and invalid session identifiers.
+
+The complete 101-test suite passed after the documentation and
+Streamlit session synchronization improvements.
+
+Execution time is environment-dependent and may vary between runs.
 
 ### Evaluation Metrics
 
@@ -632,23 +943,48 @@ Functional test pass rate:
 Pass Rate = (Passed Tests / Executed Tests) x 100
 ```
 
+The latest verified local result is:
+
+```text
+Pass Rate = (101 / 101) x 100
+Pass Rate = 100%
+```
+
 Additional scenario-level evaluation criteria:
 
-- Conversion calculation accuracy.
-- Successful task completion.
-- Context retention correctness.
-- Correction handling correctness.
-- Clarification effectiveness.
-- Invalid input rejection.
+| Metric | Evaluation Method |
+|---|---|
+| Conversion accuracy | Compare actual converted amounts with expected sample calculations |
+| Task completion | Verify that the requested conversion is completed successfully |
+| Context retention | Verify that relevant parameters remain available across turns |
+| Correction handling | Verify that corrected values replace previous values |
+| Clarification effectiveness | Verify that missing or ambiguous information is requested |
+| Invalid input rejection | Verify that invalid requests produce appropriate errors |
+| Session isolation | Verify that independent sessions do not share conversion context |
+| Reset correctness | Verify that previous conversion context is cleared |
 
 The automated test pass rate measures the implemented test suite.
-It does not establish unrestricted natural-language accuracy.
 
-Detailed test results are maintained in:
+It does not establish unrestricted natural-language accuracy,
+production reliability, or exhaustive user-interface coverage.
+
+### Test Evidence
+
+Detailed test documentation is maintained in:
 
 ```text
 docs/test_results.md
 ```
+
+Regression output files are maintained in:
+
+```text
+docs/regression_test_output.txt
+docs/final_regression_test_output.txt
+```
+
+The test evidence files will be refreshed during final regression
+testing to reflect the final submission snapshot.
 
 ---
 
@@ -663,9 +999,33 @@ docs/test_results.md
 | Missing target currency | Request clarification |
 | Ambiguous currency name | Request clarification |
 | Invalid date format | Reject the invalid date |
-| Unavailable sample rate date | Report that conversion cannot be completed |
+| Unavailable sample rate date | Report that the requested date is unavailable |
+| Empty input | Reject or ignore the empty request as appropriate |
+| Unsupported conversational request | Return a fallback response |
+| Greeting after a conversion | Preserve the previous conversion context |
 | Separate user sessions | Maintain independent conversation state |
-| New Conversation button | Clear the active conversation context |
+| Text-based reset command | Clear conversation context and synchronize visible chat |
+| New Conversation button | Start a fresh conversation |
+| Invalid session identifier | Return an appropriate application-level error |
+
+### Local User Interface Verification
+
+Manual Streamlit testing has included:
+
+- Standard currency conversion.
+- Follow-up amount changes.
+- User corrections.
+- Greeting handling.
+- Unsupported conversational requests.
+- Unavailable sample rate dates.
+- Text-based conversation reset.
+- Missing information clarification.
+- Completion of a pending conversion.
+- New Conversation button.
+- Sidebar example queries.
+
+Final demonstration transcripts, screenshots, and BITS Prayogshala
+execution evidence will be collected separately.
 
 ---
 
@@ -675,13 +1035,15 @@ docs/test_results.md
 - Only nine currencies are supported by the current dataset.
 - Historical rates are available for two sample dates.
 - Rule-based language processing supports a limited range of expressions.
-- Unrecognized messages and text-based reset requests require improved
-  application-level intent handling.
-- Unavailable exchange rate dates require clearer user-facing messages.
+- Unexpected punctuation and unsupported sentence structures may prevent
+  successful intent or parameter extraction.
 - Session state is maintained in memory rather than persistent storage.
+- Session state is not designed for distributed multi-process deployment.
 - Conversion results are rounded to two decimal places for all currencies.
 - The system does not include transaction fees or bank-specific rates.
 - No actual currency exchange or financial transaction is performed.
+- Automated tests do not provide exhaustive browser-level UI coverage.
+- Production-scale performance and concurrency have not been evaluated.
 
 These limitations define the current Phase I implementation scope
 and identify opportunities for further improvement.
@@ -698,7 +1060,9 @@ Potential enhancements include:
 - Hybrid rule-based and LLM-assisted conversation processing.
 - Persistent conversation memory.
 - Improved intent recognition and clarification.
+- Improved punctuation and input normalization.
 - Enhanced evaluation using realistic conversation datasets.
+- Automated browser-level user interface testing.
 - Application monitoring and logging.
 - Improved deployment and scalability.
 - Security and responsible AI controls.
@@ -720,6 +1084,8 @@ Dependency configuration files:
 | `uv.lock` | Resolved and locked dependency versions |
 | `requirements.txt` | Exported runtime dependencies |
 | `.python-version` | Project Python version |
+| `.env.example` | Placeholder for future environment configuration |
+| `.gitignore` | Excludes local environments, caches, and sensitive configuration |
 
 To reproduce the project environment:
 
@@ -737,6 +1103,15 @@ uv export --format requirements-txt --no-dev --no-emit-project --output-file req
 The lock file and requirements file should be generated through uv
 rather than edited manually.
 
+To verify the complete application:
+
+```bash
+uv run pytest -v
+uv run streamlit run app.py
+```
+
+The current application does not require external API credentials.
+
 ---
 
 ## 18. Data Privacy and Responsible AI
@@ -747,9 +1122,20 @@ rather than edited manually.
 - Users should not enter sensitive personal or financial information.
 - Sample conversion results are not financial advice.
 - Conversation state is intended for temporary task completion.
+- Conversation history is maintained in application memory.
+- Credentials and local environment files must not be committed.
 
-Meaningful AI assistance used during development, documentation,
-debugging, or testing must be disclosed in the technical report.
+### AI Assistance Disclosure
+
+Generative AI assistance has been used during portions of project
+development, documentation, debugging, regression test preparation,
+and architecture diagram preparation.
+
+AI-assisted outputs require human review and verification before
+being included in the final submission.
+
+A detailed disclosure of AI assistance will be included in the
+technical report in accordance with assignment requirements.
 
 All team members are responsible for understanding, verifying,
 and explaining their respective technical contributions.
@@ -762,18 +1148,25 @@ GitHub Repository:
 
 https://github.com/Khashif05293/currency-conversion-assistant
 
-The final submission package will include:
+### Submission Readiness
 
-- Executable source code.
-- Dependency configuration files.
-- Architecture diagrams.
-- Automated test results.
-- Conversation transcripts.
-- Application execution screenshots.
-- BITS Prayogshala verification evidence.
-- Technical report.
-- Individual contribution matrix.
-- Microsoft Stream demonstration link.
+| Deliverable | Current Status |
+|---|---|
+| Executable source code | Implemented |
+| Dependency configuration files | Available |
+| High-level architecture diagram | Prepared |
+| Detailed component architecture diagram | Prepared |
+| Architecture and technology documentation | Prepared |
+| Automated regression testing | 101 tests passed locally |
+| Final regression evidence files | To be refreshed |
+| Conversation transcripts | Final evidence collection pending |
+| Application execution screenshots | Final evidence collection pending |
+| BITS Prayogshala verification | Pending |
+| Technical report | Pending |
+| Individual contribution matrix | Pending |
+| Microsoft Stream demonstration | Pending |
+| Final assignment Git tag | Pending |
+| Faculty repository access verification | Pending |
 
 The final Phase I repository snapshot will be identified using
 the Git tag:
@@ -783,7 +1176,10 @@ assignment-1
 ```
 
 The tag will be created after final implementation, testing,
-and documentation verification.
+documentation, and submission verification.
+
+Individual contributions will be supported by Git commit history,
+the contribution matrix, and the recorded technical demonstration.
 
 ---
 
@@ -798,16 +1194,22 @@ and documentation verification.
 3. Python Decimal Documentation:
    https://docs.python.org/3/library/decimal.html
 
-4. Streamlit Documentation:
+4. Python Regular Expression Documentation:
+   https://docs.python.org/3/library/re.html
+
+5. Python CSV Documentation:
+   https://docs.python.org/3/library/csv.html
+
+6. Streamlit Documentation:
    https://docs.streamlit.io/
 
-5. Pytest Documentation:
+7. Pytest Documentation:
    https://docs.pytest.org/
 
-6. uv Documentation:
+8. uv Documentation:
    https://docs.astral.sh/uv/
 
-7. Git Documentation:
+9. Git Documentation:
    https://git-scm.com/doc
 
 ---
@@ -817,4 +1219,3 @@ and documentation verification.
 BITS Pilani — Work Integrated Learning Programmes
 
 Conversational AI — Assignment 1 — Phase I
-
