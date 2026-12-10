@@ -14,6 +14,15 @@
 | Project | Currency Conversion Assistant |
 | Version | 0.1.0 |
 
+### Group Members
+
+| Student Name | BITS Registration ID |
+|---|---|
+| Mohammed Khashif S. | 2025AA05293 |
+| Neelofar Husain | 2025AB05277 |
+| Sonam | 2025AA05567 |
+| Anshul Sahu | 2025AA05906 |
+
 ---
 
 ## 1. Project Overview
@@ -317,14 +326,17 @@ The project is divided into four technical responsibility areas.
 |---|---|---|
 | Member 1 | Conversation and State Management | `conversation_manager.py`, `state_manager.py` |
 | Member 2 | Currency Conversion Engine and Rate Repository | `currency_engine.py`, `rate_repository.py`, `exchange_rates.csv` |
-| Member 3 | Streamlit UI and Application Integration | `app.py`, `application_controller.py` |
-| Member 4 | Clarification, Validation, Response Generation and Testing | `clarification.py`, `validators.py`, `response_generator.py` |
+| Member 3 — Sonam | Streamlit UI and Application Integration | `app.py`, `application_controller.py`, `test_application_controller.py` |
+| Member 4 | Clarification, Validation, Response Generation and Testing | `clarification.py`, `validators.py`, `response_generator.py`, `test_validation.py`, `test_integration.py` |
 
 All four technical responsibility areas have been implemented and integrated.
 
 Detailed individual ownership, registration numbers, commit references,
 technical challenges, and video timestamps will be recorded in the final
 assignment contribution matrix.
+
+The remaining individual module ownership assignments require final
+team confirmation.
 
 ### 6.1 Conversation and State Management
 
@@ -362,6 +374,10 @@ Responsibilities include:
 - Handling application-level errors.
 - Integrating application dependencies and execution workflow.
 - Application controller regression testing.
+- Application controller defect resolution.
+- Repository cleanup and documentation improvements.
+- Architecture documentation.
+- Regression verification and demonstration evidence collection.
 
 ### 6.4 Clarification, Validation and Response Generation
 
@@ -386,14 +402,14 @@ repository history and the final contribution matrix.
 
 | Technology | Version or Type | Purpose |
 |---|---|---|
-| Python | 3.14 | Application development |
+| Python | 3.14.10 in the tested environment | Application development |
 | Streamlit | 1.54.0 | Browser-based conversational interface |
 | Rule-based NLP | Regular expressions and deterministic rules | Intent and parameter extraction |
 | Python dictionaries | Standard library data structures | Session-specific conversation state |
 | Decimal | Python standard library | Currency calculations |
 | CSV | Local structured dataset | Dated sample exchange rates |
-| Pytest | 9.2.0 in the tested environment | Automated testing |
-| uv | Python package and environment manager | Dependency management |
+| Pytest | 9.2.0 | Automated testing |
+| uv | 0.13.13 in the tested environment | Dependency management |
 | Git and GitHub | Version control | Collaboration and contribution tracking |
 
 ### 7.2 Technology Decision Table
@@ -445,8 +461,11 @@ The current architecture does not require:
 This deployment approach reduces setup complexity for academic
 development, testing, and demonstration.
 
-The final submission will include execution evidence from the required
-BITS Prayogshala environment.
+The application has been executed successfully in the local macOS
+development environment.
+
+BITS Prayogshala verification has been assigned to another team member.
+Institutional laboratory execution evidence remains pending.
 
 ---
 
@@ -489,15 +508,32 @@ currency-conversion-assistant/
 |       |-- __init__.py
 |
 |-- tests/
-    |-- test_application_controller.py
-    |-- test_conversation.py
-    |-- test_currency_engine.py
-    |-- test_integration.py
-    |-- test_validation.py
+|   |-- test_application_controller.py
+|   |-- test_conversation.py
+|   |-- test_currency_engine.py
+|   |-- test_integration.py
+|   |-- test_validation.py
+|
+|-- screenshots/
+    |-- 01_standard_conversion.png
+    |-- 02_context_retention.png
+    |-- 03_user_correction.png
+    |-- 04_missing_information.png
+    |-- 05_ambiguous_currency.png
+    |-- 06_historical_conversion.png
+    |-- 07_cross_currency.png
+    |-- 08_negative_amount.png
+    |-- 09_unavailable_date.png
+    |-- 10_unsupported_request.png
+    |-- 11_conversation_reset.png
 ```
 
-Application screenshots and final submission evidence will be organized
-as part of the final documentation process.
+The repository contains source code, dependency configuration,
+architecture documentation, automated tests, regression logs,
+and conversational demonstration screenshots.
+
+The final technical report and institutional laboratory evidence
+will be finalized during submission preparation.
 
 ---
 
@@ -558,6 +594,7 @@ dependencies such as Pytest.
 ### Step 5 — Verify the Environment
 
 ```bash
+uv --version
 uv run python --version
 uv run streamlit --version
 uv run pytest --version
@@ -569,6 +606,7 @@ The locally verified environment uses:
 Python: 3.14.10
 Streamlit: 1.54.0
 Pytest: 9.2.0
+uv: 0.13.13
 ```
 
 ### Step 6 — Launch the Application
@@ -698,6 +736,9 @@ Start a new conversation before each independent scenario.
 The example responses describe expected behaviour and are not
 intended to reproduce every character of the generated response.
 
+All five core conversational scenarios have been verified through
+backend execution.
+
 ### Use Case 1 — Standard Currency Conversion
 
 ```text
@@ -712,6 +753,12 @@ Success criteria:
 
 The assistant extracts all required parameters and returns the
 correct converted amount and applicable sample rate date.
+
+Verification status: Passed.
+
+Evidence:
+
+[Standard conversion screenshot](screenshots/01_standard_conversion.png)
 
 ### Use Case 2 — Multi-Turn Context Retention
 
@@ -732,6 +779,15 @@ Success criteria:
 The assistant retains the source and target currencies and updates
 the conversion amount without requesting repeated information.
 
+Verification status: Backend verification passed.
+
+Screenshot replacement is required to capture the complete
+multi-turn conversation.
+
+Evidence:
+
+[Context retention screenshot](screenshots/02_context_retention.png)
+
 ### Use Case 3 — User Correction
 
 ```text
@@ -750,6 +806,15 @@ Success criteria:
 
 The assistant replaces the previous amount while preserving the
 remaining conversion parameters.
+
+Verification status: Backend verification passed.
+
+Screenshot replacement is required to capture the complete
+correction sequence.
+
+Evidence:
+
+[User correction screenshot](screenshots/03_user_correction.png)
 
 ### Use Case 4 — Missing Information
 
@@ -770,6 +835,15 @@ Success criteria:
 The assistant identifies the missing parameter and completes the
 conversion after receiving clarification.
 
+Verification status: Backend verification passed.
+
+Screenshot replacement is required using a fresh conversation
+without previously stored currency information.
+
+Evidence:
+
+[Missing information screenshot](screenshots/04_missing_information.png)
+
 ### Use Case 5 — Ambiguous Currency Clarification
 
 ```text
@@ -789,6 +863,15 @@ Success criteria:
 The assistant does not silently assume an ambiguous source currency
 and completes the conversion after receiving an explicit currency code.
 
+Verification status: Backend verification passed.
+
+The screenshot must include both the clarification question
+and the completed conversion.
+
+Evidence:
+
+[Ambiguous currency screenshot](screenshots/05_ambiguous_currency.png)
+
 ### Additional Use Case — Historical Conversion
 
 ```text
@@ -803,12 +886,16 @@ Success criteria:
 
 The assistant retrieves and applies the requested dated sample rate.
 
+Evidence:
+
+[Historical conversion screenshot](screenshots/06_historical_conversion.png)
+
 ### Additional Use Case — Cross-Currency Conversion
 
 ```text
 User: Convert 50 EUR to GBP
 
-Expected:
+Expected in a fresh conversation:
 50 EUR = 43.68 GBP
 Rate Date: 2026-12-02
 ```
@@ -817,6 +904,22 @@ Success criteria:
 
 The assistant calculates the applicable cross-currency exchange rate
 using the USD-based sample dataset.
+
+The collected demonstration screenshot uses the previously
+selected historical rate date of 2026-12-01.
+
+For that date, the correct conversion is:
+
+```text
+50 EUR = 43.60 GBP
+Rate Date: 2026-12-01
+```
+
+This demonstrates retention of the selected exchange rate date.
+
+Evidence:
+
+[Cross-currency conversion screenshot](screenshots/07_cross_currency.png)
 
 ### Additional Use Case — Conversation Reset
 
@@ -841,6 +944,10 @@ Success criteria:
 
 The assistant clears the previous conversation context and does not
 reuse the target currency from the reset conversation.
+
+Evidence:
+
+[Conversation reset screenshot](screenshots/11_conversation_reset.png)
 
 ---
 
@@ -911,27 +1018,61 @@ Total Tests: 101
 Passed: 101
 Failed: 0
 Pass Rate: 100%
-Execution Time: 0.09 seconds
+Execution Time: 0.08 seconds
 ```
 
-Test environment:
+Actual Pytest execution summary:
 
 ```text
-Operating System: macOS
-Python: 3.14.10
-Pytest: 9.2.0
+============================== 101 passed in 0.08s ==============================
 ```
+
+### Final Testing Environment
+
+| Component | Version or Description |
+|---|---|
+| Testing date | 10 December 2026 |
+| Operating system | macOS |
+| Architecture | Apple Silicon ARM64 |
+| Python | 3.14.10 |
+| Pytest | 9.2.0 |
+| Streamlit | 1.54.0 |
+| uv | 0.13.13 |
+| Git | 2.54.0 |
+| Development environment | Visual Studio Code |
+| Exchange rate source | Local sample CSV dataset |
+
+### Regression Test Comparison
+
+| Metric | Original Suite | Final Suite |
+|---|---:|---:|
+| Total automated tests | 88 | 101 |
+| Passed | 88 | 101 |
+| Failed | 0 | 0 |
+| Pass rate | 100% | 100% |
+| Additional controller tests | 0 | 13 |
 
 The original baseline contained 88 tests.
 
 An additional 13 application controller regression tests were
-introduced to verify greeting handling, conversion processing,
-follow-up requests, corrections, unsupported requests, unavailable
-dates, conversation history, reset behaviour, clarification,
-session isolation, and invalid session identifiers.
+introduced to verify:
 
-The complete 101-test suite passed after the documentation and
-Streamlit session synchronization improvements.
+- Initial greeting handling.
+- Greeting context preservation.
+- Standard conversion processing.
+- Follow-up amount changes.
+- User corrections.
+- Unsupported requests.
+- Unavailable exchange rate dates.
+- Conversation history.
+- Text-based conversation reset.
+- Clarification after reset.
+- Session isolation.
+- Invalid session identifiers.
+- Invalid reset session identifiers.
+
+The complete 101-test suite passed after the application corrections,
+documentation improvements, and Streamlit session synchronization.
 
 Execution time is environment-dependent and may vary between runs.
 
@@ -966,25 +1107,28 @@ Additional scenario-level evaluation criteria:
 The automated test pass rate measures the implemented test suite.
 
 It does not establish unrestricted natural-language accuracy,
-production reliability, or exhaustive user-interface coverage.
+production reliability, exhaustive code coverage, or exhaustive
+user-interface coverage.
 
 ### Test Evidence
 
-Detailed test documentation is maintained in:
+| Evidence | Description |
+|---|---|
+| [Detailed Test Results](docs/test_results.md) | Testing methodology, environment, test results, defect resolutions and limitations |
+| [Original Regression Results](docs/regression_test_output.txt) | Original baseline of 88 passing automated tests |
+| [Final Regression Results](docs/final_regression_test_output.txt) | Final local regression execution with 101 passing automated tests |
 
-```text
-docs/test_results.md
-```
+The original regression evidence has been preserved.
 
-Regression output files are maintained in:
+The final regression evidence has been updated and committed
+to the repository.
 
-```text
-docs/regression_test_output.txt
-docs/final_regression_test_output.txt
-```
+The detailed test documentation includes the original and final
+test suites, individual testing contributions, defect resolutions,
+and remaining verification activities.
 
-The test evidence files will be refreshed during final regression
-testing to reflect the final submission snapshot.
+Screenshot review findings and institutional laboratory results
+will be reconciled with the test documentation before final submission.
 
 ---
 
@@ -1008,6 +1152,28 @@ testing to reflect the final submission snapshot.
 | New Conversation button | Start a fresh conversation |
 | Invalid session identifier | Return an appropriate application-level error |
 
+### Defect Identification and Resolution
+
+| Defect | Corrective Action | Verification Status |
+|---|---|---|
+| Negative amount handling | Improved non-positive amount detection and validation | Resolved |
+| Multi-word currency recognition | Improved currency alias resolution | Resolved for tested scenarios |
+| Malformed amount handling | Applied numeric format validation | Resolved for tested scenarios |
+| Non-numeric amount handling | Improved amount normalization | Resolved |
+| Generic unavailable date errors | Preserved meaningful conversion exception messages | Resolved for tested scenarios |
+| Stale conversion for unsupported requests | Added unsupported request detection | Resolved |
+| Text-based reset handling | Added explicit reset processing and frontend synchronization | Resolved |
+| Missing conversation history | Added user and assistant message recording | Resolved |
+| Greeting context handling | Added explicit greeting processing | Resolved |
+| Latest conversion result preservation | Updated frontend result handling | Implemented; targeted UI verification pending |
+| Duplicate state management functions | Removed duplicate definitions | Resolved |
+| Inconsistent currency configuration | Removed unused static currency configuration | Resolved |
+
+Detailed defect descriptions, corrective actions, and verification
+results are available in:
+
+[Detailed Test Results](docs/test_results.md)
+
 ### Local User Interface Verification
 
 Manual Streamlit testing has included:
@@ -1024,8 +1190,54 @@ Manual Streamlit testing has included:
 - New Conversation button.
 - Sidebar example queries.
 
-Final demonstration transcripts, screenshots, and BITS Prayogshala
-execution evidence will be collected separately.
+Five core conversational scenarios were also verified through
+backend execution.
+
+### Demonstration Screenshots
+
+Eleven PNG screenshots have been collected and committed.
+
+Visual review identified incomplete sequences in screenshots
+02–05. These screenshots require replacement before final submission.
+
+| Scenario | Evidence | Review Status |
+|---|---|---|
+| Standard conversion | [Screenshot](screenshots/01_standard_conversion.png) | Available |
+| Context retention | [Screenshot](screenshots/02_context_retention.png) | Replace: follow-up missing |
+| User correction | [Screenshot](screenshots/03_user_correction.png) | Replace: correction missing |
+| Missing information | [Screenshot](screenshots/04_missing_information.png) | Replace: fresh session required |
+| Ambiguous currency | [Screenshot](screenshots/05_ambiguous_currency.png) | Complete clarification follow-up |
+| Historical conversion | [Screenshot](screenshots/06_historical_conversion.png) | Available |
+| Cross-currency conversion | [Screenshot](screenshots/07_cross_currency.png) | Historical date retained: 43.60 GBP |
+| Negative amount | [Screenshot](screenshots/08_negative_amount.png) | Available |
+| Unavailable date | [Screenshot](screenshots/09_unavailable_date.png) | Available |
+| Unsupported request | [Screenshot](screenshots/10_unsupported_request.png) | Available |
+| Conversation reset | [Screenshot](screenshots/11_conversation_reset.png) | Available |
+
+All eleven screenshot files have been verified as valid PNG images.
+
+Screenshot 07 uses the retained 2026-12-01 rate date. A fresh
+session using 2026-12-02 produces 43.68 GBP instead.
+
+Screenshot file integrity and conversational correctness are
+evaluated separately.
+
+### BITS Prayogshala Verification
+
+Institutional laboratory testing has been assigned to another
+team member.
+
+The following evidence remains pending:
+
+- Institutional laboratory environment details.
+- Project setup and dependency installation.
+- Automated regression execution.
+- Application startup and execution.
+- Conversational demonstration screenshots.
+- Laboratory test results documentation.
+
+Local macOS results are not represented as institutional
+laboratory results.
 
 ---
 
@@ -1044,6 +1256,9 @@ execution evidence will be collected separately.
 - No actual currency exchange or financial transaction is performed.
 - Automated tests do not provide exhaustive browser-level UI coverage.
 - Production-scale performance and concurrency have not been evaluated.
+- Selected demonstration screenshots require replacement.
+- Dedicated sidebar result preservation verification remains pending.
+- BITS Prayogshala execution evidence remains pending.
 
 These limitations define the current Phase I implementation scope
 and identify opportunities for further improvement.
@@ -1107,10 +1322,25 @@ To verify the complete application:
 
 ```bash
 uv run pytest -v
+```
+
+To launch the application:
+
+```bash
 uv run streamlit run app.py
 ```
 
+To record regression execution evidence:
+
+```bash
+uv run pytest -v --color=no > docs/final_regression_test_output.txt 2>&1
+```
+
 The current application does not require external API credentials.
+
+Generated Python cache files, virtual environments, local editor
+configuration, and sensitive environment files are excluded
+from version control.
 
 ---
 
@@ -1127,59 +1357,222 @@ The current application does not require external API credentials.
 
 ### AI Assistance Disclosure
 
-Generative AI assistance has been used during portions of project
-development, documentation, debugging, regression test preparation,
-and architecture diagram preparation.
+Generative AI tools, including ChatGPT, were used to assist
+with portions of project development and documentation.
 
-AI-assisted outputs require human review and verification before
-being included in the final submission.
+AI-assisted activities included:
 
-A detailed disclosure of AI assistance will be included in the
-technical report in accordance with assignment requirements.
+- System architecture planning.
+- Application controller implementation and debugging.
+- Streamlit interface development and improvements.
+- Code review and documentation improvements.
+- Defect identification and resolution.
+- Regression test preparation.
+- Architecture diagram preparation.
+- README documentation.
+- Test results documentation.
+- Technical report preparation.
 
-All team members are responsible for understanding, verifying,
-and explaining their respective technical contributions.
+AI-assisted suggestions require human review and verification.
+
+Implemented functionality was verified through automated
+regression testing and representative manual application
+execution.
+
+The final local automated regression suite contains
+101 passing tests.
+
+Actual test execution and observed outputs are distinguished
+from illustrative examples and expected responses.
+
+AI-generated explanations and expected outputs are not
+treated as substitutes for actual execution evidence.
+
+All team members remain responsible for understanding,
+reviewing, verifying, and explaining their respective
+technical contributions.
+
+Individual contributions are supported by source files,
+Git commit history, test evidence, and the recorded
+technical demonstration.
 
 ---
 
 ## 19. Repository and Submission Evidence
 
-GitHub Repository:
+### GitHub Repository
 
 https://github.com/Khashif05293/currency-conversion-assistant
+
+### Project Documentation and Evidence
+
+| Deliverable | Location |
+|---|---|
+| Project documentation | [README.md](README.md) |
+| High-level architecture | [Architecture Diagram](docs/architecture.png) |
+| Component architecture | [Component Diagram](docs/component_architecture.png) |
+| Detailed test results | [Test Documentation](docs/test_results.md) |
+| Original regression evidence | [Baseline Test Output](docs/regression_test_output.txt) |
+| Final regression evidence | [Final Test Output](docs/final_regression_test_output.txt) |
+| Conversational screenshots | [Screenshots Directory](screenshots/) |
+| Exchange rate dataset | [Sample Dataset](data/exchange_rates.csv) |
+| Automated tests | [Test Directory](tests/) |
+| Dependency configuration | [pyproject.toml](pyproject.toml) |
+| Dependency lock file | [uv.lock](uv.lock) |
+
+### Development and Verification Milestones
+
+| Git Commit | Description |
+|---|---|
+| c1ae733 | Streamlit interface and application controller implementation |
+| b5f6774 | Dependency configuration and environment standardization |
+| 7c9cf35 | Comprehensive README documentation |
+| bb44b1c | Repository cleanup and Python cache removal |
+| 48cd10b | Controller defect resolution and 13 additional regression tests |
+| 109913b | Code documentation and Streamlit session synchronization |
+| 8ce7d3d | System architecture diagrams and technical documentation |
+| 76df256 | Final regression evidence with 101 passing tests |
+| bbc7ef0 | Conversational demonstration screenshots |
+| 80cfc06 | Screenshot optimization and PNG format corrections |
+| d6f4c5d | Comprehensive test results documentation and defect resolutions |
+
+These commits provide traceability for implementation,
+integration, testing, and documentation improvements.
+
+This table contains selected development milestones rather
+than an exhaustive list of all individual team contributions.
+
+Individual contribution attribution is documented separately
+in the technical report and contribution matrix.
 
 ### Submission Readiness
 
 | Deliverable | Current Status |
 |---|---|
-| Executable source code | Implemented |
-| Dependency configuration files | Available |
-| High-level architecture diagram | Prepared |
-| Detailed component architecture diagram | Prepared |
-| Architecture and technology documentation | Prepared |
-| Automated regression testing | 101 tests passed locally |
-| Final regression evidence files | To be refreshed |
-| Conversation transcripts | Final evidence collection pending |
-| Application execution screenshots | Final evidence collection pending |
-| BITS Prayogshala verification | Pending |
-| Technical report | Pending |
-| Individual contribution matrix | Pending |
+| Executable source code | Completed |
+| Streamlit interface | Implemented and tested locally |
+| Application controller | Implemented and tested |
+| Conversation and state management | Implemented and tested |
+| Currency conversion engine | Implemented and tested |
+| Validation and clarification | Implemented and tested |
+| Dependency configuration | Completed |
+| Repository cleanup | Completed |
+| Source code documentation | Completed |
+| High-level architecture diagram | Completed |
+| Component architecture diagram | Completed |
+| Automated regression testing | 101/101 passed |
+| Original regression evidence | Available |
+| Final regression evidence | Available |
+| Test results documentation | Updated |
+| Five core conversational scenarios | Verified through backend execution |
+| Conversation transcripts | Included in technical report draft |
+| Application demonstration screenshots | 11 collected; screenshots 02–05 require replacement |
+| BITS Prayogshala verification | Assigned; evidence pending |
+| Technical report | Editable draft prepared |
+| Individual contribution matrix | Final team confirmation pending |
+| AI assistance disclosure | Documented; final team review pending |
 | Microsoft Stream demonstration | Pending |
+| Final technical report PDF | Pending |
 | Final assignment Git tag | Pending |
 | Faculty repository access verification | Pending |
+| Final assignment submission | Pending |
 
-The final Phase I repository snapshot will be identified using
-the Git tag:
+### Technical Report
+
+The editable technical report draft includes:
+
+- Problem statement and project objectives.
+- Functional requirements and conversational use cases.
+- System and component architecture.
+- Technology selection and design decisions.
+- Implementation details and module interfaces.
+- Conversation transcripts.
+- Application screenshots.
+- Automated test results.
+- Defect identification and resolution.
+- Individual technical contributions.
+- AI assistance disclosure.
+- Current limitations and proposed Phase II improvements.
+
+The final report will incorporate institutional laboratory
+execution evidence, confirmed individual contributions,
+updated screenshots, and demonstration video details.
+
+Final report PDF link: Pending final team review.
+
+### Individual Contribution Matrix
+
+The final contribution matrix will include:
+
+- Student name.
+- BITS registration number.
+- Assigned technical responsibility.
+- Implemented source files.
+- Important functions and interfaces.
+- Git commit or pull request references.
+- Technical challenges encountered.
+- Corrective actions and resolutions.
+- Individual demonstration video timestamps.
+
+Individual contributions must be verified against the actual
+implementation and repository history.
+
+### Microsoft Stream Demonstration
+
+The project demonstration will include:
+
+- Application startup and execution.
+- Five core conversational use cases.
+- Individual technical module explanations.
+- Automated test execution.
+- Technical challenges and resolutions.
+- Equal participation from all four group members.
+
+Target video duration: 12–20 minutes.
+
+Microsoft Stream video link: Pending recording and upload.
+
+Individual demonstration timestamps: Pending recording.
+
+### Final Assignment Git Tag
+
+The final Phase I repository snapshot will be identified
+using the Git tag:
 
 ```text
 assignment-1
 ```
 
-The tag will be created after final implementation, testing,
-documentation, and submission verification.
+The tag will be created after final implementation,
+testing, documentation, and submission verification.
 
-Individual contributions will be supported by Git commit history,
-the contribution matrix, and the recorded technical demonstration.
+After all remaining changes have been reviewed and committed:
+
+```bash
+git tag -a assignment-1 -m "Conversational AI Assignment 1 - Phase I"
+git push origin assignment-1
+```
+
+The final tag must identify the reviewed submission snapshot.
+
+Do not create the final tag until the submission snapshot
+is ready.
+
+### Faculty Access Verification
+
+Before assignment submission, the team will verify:
+
+- Faculty access to the GitHub repository.
+- Availability of the final assignment tag.
+- Reproducibility of the application environment.
+- Availability of the final technical report.
+- Faculty access to the Microsoft Stream demonstration.
+- Completeness of individual contribution documentation.
+- Availability of BITS Prayogshala execution evidence.
+
+The project will be considered submission-ready after
+the remaining verification and documentation activities
+have been completed.
 
 ---
 
