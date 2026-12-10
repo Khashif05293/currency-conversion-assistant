@@ -1,6 +1,36 @@
+
+# Python virtual environments
 venv/
 .venv/
+
+# Python bytecode and cache files
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+
+# Pytest cache and coverage reports
 .pytest_cache/
+.coverage
+htmlcov/
+
+# Environment variables and credentials
 .env
+.env.*
+!.env.example
+
+# Local IDE settings
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Python build artifacts
+build/
+dist/
+*.egg-info/
+
+# Application logs
+*.log
