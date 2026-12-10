@@ -1,13 +1,16 @@
+
 [project]
 name = "currency-conversion-assistant"
 version = "0.1.0"
-description = "Add your description here"
+description = "A conversational currency conversion assistant with context retention, clarification, validation, and a Streamlit interface."
 readme = "README.md"
 authors = [
     { name = "Khashif05293", email = "2025aa05293@wilp.bits-pilani.ac.in" }
 ]
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "streamlit==1.54.0",
+]
 
 [project.scripts]
 currency-conversion-assistant = "currency_conversion_assistant:main"
