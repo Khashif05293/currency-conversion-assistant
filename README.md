@@ -314,18 +314,6 @@ Additional project documentation and execution evidence are available in the fol
 
 The technical report contains the detailed problem definition, system design, conversational transcripts, evaluation results, institutional laboratory evidence and individual contribution documentation.
 
-## 12. AI Assistance Disclosure
-
-Generative AI tools, including ChatGPT, were used to assist with implementation planning, code review, debugging, test preparation and technical documentation.
-
-The implementation was reviewed and evaluated through automated testing and representative application execution.
-
-The application itself uses deterministic, rule-based conversation processing and does not require a large language model or an external generative AI service during execution.
-
----
-
 **Developed by Group 25**
-
-BITS Pilani | Work Integrated Learning Programmes
 
 Conversational AI | Assignment 1 | Phase I
